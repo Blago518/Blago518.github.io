@@ -642,6 +642,7 @@ const ebayLinks = (q) => ({
 // 日本語のメーカー名・色は英語に直し、それ以外の日本語（ボディ・美品など）は消す。
 function ebayQuery(name) {
   let t = String(name).normalize("NFKC");
+  try { if (core && core.stripSearchNoise) t = core.stripSearchNoise(t); } catch (e) {}   // 管理番号（XB1234C5 の形）と「検：」の後ろの語を外す（2026-12-01）
   if (DATA) for (const [ja, en] of DATA.consts.brandsJa.concat(DATA.consts.wordsJa)) t = t.split(ja).join(` ${en} `);
   t = t.replace(/(\d)\s*[・･]\s*(\d)/g, "$1.$2").replace(/(\d)\s*mm\s*\/\s*(f)/gi, "$1mm $2");   // 「f5・6」→ f5.6、「250mm/f5.6」→ 250mm f5.6（2026-11-22 実際の予約リスト）
   t = t.replace(/[^\x21-\x7Eαµ]+/g, " ").replace(/[\[\](){}<>!?#*"'`,;~^|\\]+/g, " ");

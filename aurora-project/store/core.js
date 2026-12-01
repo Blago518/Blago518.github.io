@@ -43,8 +43,19 @@ function makeCore(DATA) {
   // 商品名の書き方をそろえる・型番でない語を外す表（appraise.TITLE_FIXES と同じ。2026-11-19 監査）
   const TITLE_FIXES = (C.titleFixes || []).map(([p, r, f]) => [new RegExp(p, "g" + f), r]);
   const KEEP4_AFTER = new Set(C.keep4After || []);
+  // 「検：Fマウント」「検索用 …」の後ろと、管理番号（XB1234C5）を外す（appraise.strip_search_noise と同じ。2026-12-01）
+  function stripSearchNoise(t) {
+    const m = t.match(/(?<![点車])検\s*[:;]|検索(?:用|ワード)/);
+    if (m) t = t.slice(0, m.index);
+    t = t.replace(/(?<![A-Za-z0-9.\-])[A-Za-z]{2,3}\d{4,}[A-Za-z]\d{1,2}(?![A-Za-z0-9.\-])/g, (tok, at, all) =>
+      (KNOWN_MODELS.has(tok.toLowerCase()) || /^s[ae]l/i.test(tok) || !/\d/.test(all.slice(0, at)) ? tok : " "));
+    // 商品名の最後に付いた管理番号（ABCD123・100001A1000 の形。ILCE6400 などは型番）
+    const e = t.match(/(?<![A-Za-z0-9.\-])(?:[A-Za-z]{4,6}\d{3,}|\d{4,}[A-Za-z]\d{3,})\s*$/);
+    if (e && /\d/.test(t.slice(0, e.index)) && !KNOWN_MODELS.has(e[0].trim().toLowerCase()) && !/^(ilce|dslr|nikon|canon)/i.test(e[0])) t = t.slice(0, e.index);
+    return t;
+  }
   function titleToQuery(title, maxTokens = 7) {
-    let t = title.normalize("NFKC");
+    let t = stripSearchNoise(title.normalize("NFKC"));
     for (const [re, rep] of TITLE_FIXES) t = t.replace(re, rep);
     t = t.replace(/\/[A-Z]{1,2}\d{3}\s*$/, " ");
     // 閉じていない括弧の後ろにメーカー名が2つ以上並ぶのは検索に引っかけるための語（appraise.title_to_query と同じ。2026-11-26）
@@ -659,6 +670,7 @@ function makeCore(DATA) {
   function conditionNote(refs, title, flags, rank) {
     if (flags.includes("ジャンク") || !Number(DATA.cfg.condStep || 0)) return "";
     if (!refs.some((r) => (C.condRank || {})[conditionOf(r)] != null)) return "";
+    if (rank == null && refs.some(isMemo)) return "";   // 相場メモ（直した相場）は補正しないので、補正の文も出さない（2026-12-01）
     if (rank != null) return `この出品は［直す］で ${RANK_LABEL[rank]} と指定`;
     const t = String(title || "").normalize("NFKC");
     const hit = (C.listingCondRules || []).find(([p]) => new RegExp(p).test(t));
@@ -670,6 +682,9 @@ function makeCore(DATA) {
     const lr = flags.includes("ジャンク") || !step ? null : rank != null ? rank : listingRank(title);
     return refs.map((r) => {
       const rr = (C.condRank || {})[conditionOf(r)];
+      // 相場メモ（［直す］・チャットで決めた相場）は、商品名の言葉で補正し直さない（appraise.condition_adjusted と同じ。2026-12-01 オーナー
+      // 「直してからは上限金額を補正するなよ」）。rank があるのは、実物を見て状態を選んだとき（店舗アプリの［実物］）だけ
+      if (rank == null && isMemo(r)) return r.price;
       return lr != null && rr != null ? Math.round(Math.max(r.price * Math.pow(1 + step / 100, lr - rr), 0) * 100) / 100 : r.price;
     });
   }
@@ -785,6 +800,6 @@ function makeCore(DATA) {
     return band && f <= band[1] + 1e-9 ? band[2] : "";
   }
 
-  return { titleToQuery, tokensOf, detectFlags, matchRefs, matchKantei, calculate, judge, modelKey, ebay, median, roundDown, matchPreferMemo, isMemo, conditionOf, conditionAdjusted, conditionNote, setPartTitles, setValue, KIT_RE, sweetSpot, siblingExcludes, bodyQuery, modelQuery, cleanQuery, ebaySearchQuery, queryForTitle };
+  return { stripSearchNoise, titleToQuery, tokensOf, detectFlags, matchRefs, matchKantei, calculate, judge, modelKey, ebay, median, roundDown, matchPreferMemo, isMemo, conditionOf, conditionAdjusted, conditionNote, setPartTitles, setValue, KIT_RE, sweetSpot, siblingExcludes, bodyQuery, modelQuery, cleanQuery, ebaySearchQuery, queryForTitle };
 }
 if (typeof module !== "undefined" && module.exports) module.exports = { makeCore };
