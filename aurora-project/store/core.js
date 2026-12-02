@@ -171,8 +171,27 @@ function makeCore(DATA) {
   }
   // Sigma の系統は両方に書いてあって違うときだけ当てない（appraise.sigma_line・lines_conflict）
   const sigmaLine = (tokens) => (tokens.has("sigma") ? SIGMA_LINES.find((w) => tokens.has(w)) || ["ex", "dn"].find((w) => tokens.has(w)) || "" : "");
+  // 名前の近い別の物（Python の appraise.near_model_conflict と同じ。2026-12-02 予約リスト: μ ZOOM PANORAMA・DELUXE、Tamron 172E と 272E、
+  // TVS と TVS DIGITAL、60th Anniversary、Contarex 用、Minolta の M-Rokkor と MC、E マウントの相場と E の語の無い社外レンズ）
+  const MJU_WORDS = ["panorama", "deluxe"], TAMRON_CODE_RE = /^\d{2,3}e$/, ANNIV_RE = /^(?:anniversary|\d{2,3}th)$/;
+  const LENS_3RD = ["sigma", "tamron", "tokina", "samyang"], E_MOUNT = ["e", "e-mount", "fe"];
+  function nearModelConflict(qt, rt) {
+    const pick = (s, ws) => ws.filter((w) => s.has(w)).join(","), some = (s, f) => [...s].some(f);
+    if ((qt.has("mju") || rt.has("mju")) && pick(qt, MJU_WORDS) !== pick(rt, MJU_WORDS)) return true;
+    if (qt.has("tamron") && rt.has("tamron")) {
+      const a = [...qt].filter((t) => TAMRON_CODE_RE.test(t)).sort().join(","), b = [...rt].filter((t) => TAMRON_CODE_RE.test(t)).sort().join(",");
+      if (a && b && a !== b) return true;
+    }
+    if (qt.has("tvs") && rt.has("tvs") && qt.has("digital") !== rt.has("digital")) return true;
+    if (some(qt, (t) => ANNIV_RE.test(t)) !== some(rt, (t) => ANNIV_RE.test(t))) return true;
+    if (qt.has("contarex") !== rt.has("contarex")) return true;
+    const rok = (s) => some(s, (t) => t.includes("rokkor")), mm = (s) => s.has("m-rokkor") || (s.has("m") && rok(s));
+    if (qt.has("minolta") && rok(qt) && rok(rt) && mm(qt) !== mm(rt)) return true;
+    if (LENS_3RD.some((w) => qt.has(w) && rt.has(w)) && E_MOUNT.some((w) => rt.has(w)) && !E_MOUNT.some((w) => qt.has(w))) return true;
+    return false;
+  }
   function linesConflict(qt, rt) {
-    if (modelVariant(qt) !== modelVariant(rt)) return true;
+    if (modelVariant(qt) !== modelVariant(rt) || nearModelConflict(qt, rt)) return true;
     const ql = sigmaLine(qt), rl = sigmaLine(rt);
     return !!(ql && rl && ql !== rl);
   }
@@ -757,7 +776,12 @@ function makeCore(DATA) {
     if (!SET_MARK_RE.test(t)) return [];
     const parts = setPartTitles(t).filter((p) => /\d/.test(p));
     if (parts.length >= 2) return parts;
-    return t.split(SET_SPLIT_RE).filter((p) => p && /[A-Za-z]/.test(p) && /\d/.test(p)).map((p) => p.trim());
+    const loose = t.split(SET_SPLIT_RE).filter((p) => p && /[A-Za-z]/.test(p) && /\d/.test(p)).map((p) => p.trim());
+    if (loose.length >= 2) return loose;
+    // 数字の無いボディ（Pen-F など）とレンズを「+」でつないだ組（appraise._set_parts_loose と同じ。2026-12-02）
+    const plus = t.split(/\s*[＋+]\s*/).map((p) => p.trim());
+    if (plus.length >= 2 && plus.every((p) => /[A-Za-z]{3}/.test(p)) && plus.some((p) => /\d/.test(p)) && !plus.some((p) => ACCESSORY_RE.test(p))) return plus;
+    return loose;
   }
   function isSetTitle(title) {
     return setPartsLoose(title).length >= 2;
