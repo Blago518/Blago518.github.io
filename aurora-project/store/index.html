@@ -1521,6 +1521,8 @@ function bidCard(i, B, done, now, tag, inst) {
   const nowTx = i.price && pf != null ? `今の価格で利益 ${signYen(pf)}${no && pf > 0 && r && r.minProfit ? `（基準 ${yen(r.minProfit)}）` : ""}` : "";
   const sure = r ? r.ck.own : !i.check;   // OK の緑は、根拠が確認不要の物と ✓確認済みの物だけ（確かめる前は NO だけ出す。2026-11-22 オーキド）
   const ip = inst ? instantProfit(i) : null;
+  // 販売の $（eBay の想定の売値・送料別。上限額の計算に使った額。Sold を入れ直した物はその額）。2026-12-03 オーナー「販売価格のドルも表示して」
+  const sellUsd = r && r.usd != null ? r.usd : i.usd > 0 ? i.usd : null;
   // 即決の枠: 大きい数字は即決価格（ヤフオクで押す額）。横に、その額で買ったときの利益と上限額
   // 外した候補の枠の中は、買う向きの表示（緑の OK・大きい額・「まで入札」）を出さない。札（見送り・シャッター不良・評価）と同じ向きに、
   // 灰色の小さい1行だけ（2026-12-03 サトシの確かめ。11-22「印と横の言葉を同じ向きに」）。上限額そのものは変えない
@@ -1535,7 +1537,7 @@ function bidCard(i, B, done, now, tag, inst) {
   const ob = seen ? `<button class="openbtn" type="button" data-open="${esc(i.id)}">${shut ? "開く" : "閉じる"}</button>` : "";
   return `<div class="bid${i.check && !(ck && ck.own) ? " tent" : ""}${did ? " did" : ""}${seen ? " seen" : ""}${shut ? " shut" : ""}${pk && pk.kind === "ok" ? " pk" : zs ? " pkno" : ""}" data-card="${esc(i.id)}">
     <div class="tt"><a href="${esc(toChrome(i.url))}" target="_blank" rel="noopener">${esc(i.title)}</a>${ob}<button class="seenbtn" type="button" data-seen="${esc(i.id)}" aria-pressed="${seen}">${seen ? "✓ 確認済み" : "確認済み"}</button></div>${marks}
-    <div class="s">${e ? `${esc(dayLabel(e))} ${esc(hm)} 終了・<span class="${soon ? "hot" : ""}">${esc(leftText(e - now))}</span>・` : ""}${esc(at)}時点 ${yen(i.price)}・入札${i.bids ?? "-"}</div>
+    <div class="s">${e ? `${esc(dayLabel(e))} ${esc(hm)} 終了・<span class="${soon ? "hot" : ""}">${esc(leftText(e - now))}</span>・` : ""}${esc(at)}時点 ${yen(i.price)}・入札${i.bids ?? "-"}${sellUsd != null ? `・販売 $${Math.round(sellUsd - ((DATA && DATA.cfg.deductionUsd) || 0)).toLocaleString("en-US")}（送料別）` : ""}</div>
     ${maxHtml}
     <div class="links six"><a class="mini${inst ? " main" : ""}" href="${esc(toChrome(i.url))}" target="_blank" rel="noopener">ヤフオク</a><button class="mini" type="button" data-copy="${esc(i.url)}">URL</button>${L.sold ? `<a class="mini" href="${esc(L.sold)}" target="_blank" rel="noopener">Sold</a>` : "<span></span>"}${L.now ? `<a class="mini" href="${esc(L.now)}" target="_blank" rel="noopener">Now</a>` : "<span></span>"}
       <button class="mini" type="button" data-blook="${esc(i.id)}">調べる</button>
@@ -1560,7 +1562,7 @@ function bidRedo(i) {
   const c = r && r.calc;
   // 同梱の上乗せ（Mac が同じ出品者・同じ日の2件目に足した額。2026-12-01）は、出し直した上限にも足す（損益分岐は超えない）
   const mb = c ? (i.bundle > 0 && c.maxBid > 0 ? Math.max(c.maxBid, Math.min(c.maxBid + i.bundle, c.breakeven || 0)) : c.maxBid) : 0;
-  return { ck, maxBid: mb, profit: c && i.price ? c.profit : null, minProfit: c ? c.minProfit : null };
+  return { ck, usd: r && r.usd != null ? r.usd : null, maxBid: mb, profit: c && i.price ? c.profit : null, minProfit: c ? c.minProfit : null };
 }
 const bidMax = (i) => { const r = bidRedo(i); return r ? r.maxBid : i.maxBid; };
 // 入札タブの並び（2026-12-01 オーナー「私が相場を入れ直したものよりも、chatworkや頒布会、実際の販売履歴はさらに上に表示して下さい」

@@ -49,6 +49,9 @@ function makeCore(DATA) {
     if (m) t = t.slice(0, m.index);
     t = t.replace(/(?<![A-Za-z0-9.\-])[A-Za-z]{2,3}\d{4,}[A-Za-z]\d{1,2}(?![A-Za-z0-9.\-])/g, (tok, at, all) =>
       (KNOWN_MODELS.has(tok.toLowerCase()) || /^s[ae]l/i.test(tok) || !/\d/.test(all.slice(0, at)) ? tok : " "));
+    t = t.replace(/^\s*(?!645\b|67\b|66\b)\d{1,6}\s+(?=\D)/, "");   // 頭の数字だけの語は管理番号（appraise.strip_search_noise と同じ。2026-12-03）
+    // Olympus の製品コード（F3489 など。appraise.strip_search_noise と同じ。2026-12-03）
+    if (/olympus|オリンパス/i.test(t)) t = t.replace(/(?<![A-Za-z0-9.\-])F\d{4}(?![A-Za-z0-9.\-])/g, " ");
     // 商品名の最後に付いた管理番号（ABCD123・100001A1000 の形。ILCE6400 などは型番）
     const e = t.match(/(?<![A-Za-z0-9.\-])(?:[A-Za-z]{4,6}\d{3,}|\d{4,}[A-Za-z]\d{3,})\s*$/);
     if (e && /\d/.test(t.slice(0, e.index)) && !KNOWN_MODELS.has(e[0].trim().toLowerCase()) && !/^(ilce|dslr|nikon|canon)/i.test(e[0])) t = t.slice(0, e.index);
@@ -261,8 +264,19 @@ function makeCore(DATA) {
   // ボディで外す語（2026-11-30 オーナーが選択式で「初代だけに絞る」。Python の appraise.body_excludes と同じ）
   // 後の世代・派生が別の機種のボディ（Python の appraise.BODY_FAMILIES と同じ。2026-11-30 オーナー「rtsもバージョンあるよね？」）
   const BODY_FAMILIES = [["contax", "rts", ["ii", "iii"], ["-II", "-III"]], ["canon", "f-1", ["new"], ["-New"]], ["leica", "m6", ["ttl"], ["-TTL"]]];
+  // レンズ一体のコンパクトで型番の違いで値段が大きく違う系統（Python の appraise.COMPACT_FAMILIES と同じ。2026-12-03 オーナー「mjuは…型番によって単価が異なります」）
+  const MJU_VARIANTS = ["zoom", "80", "105", "110", "115", "120", "130", "140", "170", "panorama", "deluxe", "vf"];
+  const COMPACT_FAMILIES = [["olympus", ["mju", "ii"], MJU_VARIANTS.concat(["black", "limited"]), ["-110", "-115", "-170", "-black", "-zoom"]],
+    ["olympus", ["mju"], MJU_VARIANTS.concat(["ii", "iii"]), ["-II", "-III", "-zoom", "-panorama"]],
+    ["canon", ["ae-1"], ["program", "p"], ["-Program"]], ["canon", ["af35m"], ["ii", "iii"], ["-II", "-III"]],
+    ["pentax", ["me"], ["super", "f"], ["-Super"]], ["olympus", ["pen", "f"], ["ft", "fv"], ["-FT", "-FV"]],
+    ["rollei", ["35"], ["s", "se", "t", "te", "led", "classic", "35s", "35se", "35t", "35te"], ["-35S", "-35SE", "-35T", "-35TE", "-SE", "-TE", "-LED", "-Classic"]],
+    ["fujifilm", ["klasse"], ["s", "w"], ['-"Klasse S"', '-"Klasse W"']], ["fuji", ["klasse"], ["s", "w"], ['-"Klasse S"', '-"Klasse W"']]];
   function bodyExcludes(qt) {
     const t = [...qt];
+    for (const [brand, need, keep, words] of COMPACT_FAMILIES) {
+      if (qt.has(brand) && need.every((n) => qt.has(n)) && !keep.some((k) => qt.has(k))) return words.slice();
+    }
     if (qt.has("sony") && t.some((x) => x === "α7" || x === "a7" || x === "ilce-7") && !t.some((x) => ["ii", "iii", "iv", "v"].includes(x))
         && !t.some((x) => /^(?:α7|a7|ilce-7)[a-z0-9]/.test(x))) return ["-a7R", "-a7S", "-a7C", "-II", "-III", "-IV"];
     if (!t.some((x) => MM_RE.test(x))) {
@@ -306,7 +320,7 @@ function makeCore(DATA) {
   }
   // eBay の検索語は機種の語だけ（build_store.model_query と同じ。決まりの正規表現は C.modelQuery で Python から渡す）
   const MQ = C.modelQuery ? {
-    lensLike: new RegExp(C.modelQuery.lensLike, "i"), kit: new RegExp(C.modelQuery.kitWords, "i"), fixed: new RegExp(C.modelQuery.fixedBody, "i"),
+    lensLike: new RegExp(C.modelQuery.lensLike, "i"), kit: new RegExp(C.modelQuery.kitWords, "i"), fixed: new RegExp(C.modelQuery.fixedBody, "i"), fixedLens: C.modelQuery.fixedLens ? new RegExp(C.modelQuery.fixedLens, "i") : null,
     family: new RegExp(C.modelQuery.lensFamily, "i"), maker: new RegExp("^(?:" + C.modelQuery.lensMaker + ")", "i"), skip: new RegExp("^(?:" + C.modelQuery.bodySkip + ")$"),
     seriesBody: new Set(C.modelQuery.seriesBody), line: new Set(C.modelQuery.lensLine), series: new RegExp("^(?:" + C.modelQuery.series + ")$", "i"),
     gen: new RegExp("^(?:" + C.modelQuery.gen + ")$", "i"), keep: new RegExp("^(?:" + C.modelQuery.lensKeep + ")$") } : null;
@@ -337,7 +351,7 @@ function makeCore(DATA) {
   function modelWordsQ(ws) {
     if (!ws.length) return ws;
     const t = ws.join(" ");
-    if (MQ.lensLike.test(t) && !bodyBeforeMmQ(t)) {
+    if (MQ.lensLike.test(t) && !bodyBeforeMmQ(t) && !(MQ.fixedLens && MQ.fixedLens.test(t))) {   // レンズ固定のカメラはボディの扱い（build_store.model_words と同じ。2026-12-03 mju II）
       const out = [ws[0]];
       for (const w of ws.slice(1)) {
         const l = w.toLowerCase();
@@ -349,8 +363,9 @@ function makeCore(DATA) {
     for (const w of ws.slice(1)) {
       const l = w.toLowerCase();
       if (!model && (MQ.series.test(l) || l === "new")) { out.push(w); continue; }
+      if (!model && out.length > 1 && MQ.series.test(out[out.length - 1].toLowerCase()) && MQ.gen.test(l)) { out.push(w); model = true; continue; }   // mju II（build_store.model_words と同じ）
       if (!model && ((/[a-zα]/.test(l) && /\d/.test(l)) || MQ.fixed.test(w) || /^\d{2,4}$/.test(l))) { out.push(w); model = true; continue; }
-      if (model && MQ.gen.test(l)) { out.push(w); continue; }
+      if (model && MQ.gen.test(l)) { if (({ ii: "2", iii: "3", iv: "4" })[out[out.length - 1].toLowerCase()] === l) continue; out.push(w); continue; }   // 「mju II ミュー 2」の 2（build_store.model_words と同じ）
       if (model) break;
     }
     return model ? out : ws.slice(0, 3);
