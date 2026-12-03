@@ -299,11 +299,36 @@ function makeCore(DATA) {
     if (!bodyExcludes(tokensOf(q)).length) return q;
     return String(q).split(/\s+/).filter((w) => !["α7", "a7"].includes(w.toLowerCase())).join(" ");
   }
-  function siblingExcludes(query, refs, limit = 3) {
+  // 外す語が検索語の中の語と同じなら付けない（appraise._not_in_query と同じ。2026-12-03「Ai AF Nikkor」に -AF が付いて0件）。「AF-S」は AF・S も検索語の語として見る
+  function notInQuery(words, query) {
+    const have = new Set();
+    for (const w of String(query || "").toLowerCase().split(/\s+/).filter(Boolean)) { have.add(w); for (const p of w.split("-")) have.add(p); }
+    return words.filter((x) => !have.has(x.replace(/^-+/, "").replace(/^"+|"+$/g, "").toLowerCase()));
+  }
+  // 型違い辞書の外す語（appraise.family_excludes と同じ。表は Python の TYPE_FAMILIES を consts.typeFamilies で受け取る。2026-12-03）
+  function familyExcludes(query, link) {
+    const pos = (q) => String(q || "").split(/\s+/).filter((w) => w && !w.startsWith("-")).join(" ");
+    const fq = pos(query), qt = new Set(tokensOf(fq));
+    if (link) for (const t of tokensOf(pos(link))) qt.add(t);   // リンクの語も合わせて見る（切れた II・「Ai」と書く Ai改）
+    const mm = [...qt].some((t) => t.endsWith("mm") || /^\d+(?:\.\d+)?cm$/.test(t));
+    let best = null;
+    for (const [brands, need, keep, words, body] of (C.typeFamilies || [])) {
+      if (!brands.some((b) => qt.has(b)) || !need.every((n) => qt.has(n)) || keep.some((k) => qt.has(k)) || (body && mm)) continue;
+      if (!best || need.length > best[0].length) best = [need, words];
+    }
+    return best ? notInQuery(best[1].slice(0, 5), ebaySearchQuery(fq, "")) : [];
+  }
+  // link はリンクに実際に使う検索語（queryForTitle）。渡すと、型違い辞書はその語で引き、リンクにある語と同じ外す語は付けない（appraise.sibling_excludes と同じ）
+  function siblingExcludes(query, refs, limit = 3, link = "") {
+    const out = siblingExcludesBase(query, refs, limit, link);
+    return link ? notInQuery(out, link) : out;
+  }
+  function siblingExcludesBase(query, refs, limit, link) {
     const qt = tokensOf(query);
-    if (bodyExcludes(qt).length) return bodyExcludes(qt);
+    if (bodyExcludes(qt).length) return notInQuery(bodyExcludes(qt), query);
+    const fam = familyExcludes(query, link);
     const brands = [...qt].filter((t) => BRAND_SET.has(t));
-    if (!brands.length) return [];
+    if (!brands.length) return fam;
     const mm = [...qt].filter((t) => MM_RE.test(t)).sort().join("|"), qf = [...qt].filter((t) => FNUM_RE.test(t));
     const out = [];
     for (const r of refs || []) {
@@ -316,7 +341,9 @@ function makeCore(DATA) {
         for (const f of rf.sort()) if (f.includes(".")) out.push(f.slice(1));   // 「-2」のような整数は広すぎるので外さない
       }
     }
-    return [...new Set(out)].slice(0, limit).map((w) => "-" + w).concat(nikonSeriesExcludes(qt));
+    const res = notInQuery([...new Set(out)].slice(0, limit).map((w) => "-" + w).concat(nikonSeriesExcludes(qt)), query);
+    const have = new Set(res.map((w) => w.toLowerCase()));
+    return res.concat(fam.filter((w) => !have.has(w.toLowerCase())));
   }
   // eBay の検索語は機種の語だけ（build_store.model_query と同じ。決まりの正規表現は C.modelQuery で Python から渡す）
   const MQ = C.modelQuery ? {
@@ -377,27 +404,110 @@ function makeCore(DATA) {
     if (ws.length > 2 && /^[A-Za-z]{1,3}\d{1,5}$/.test(ws[ws.length - 1]) && !/^([Ff]\d+|[LlMm]39|[Mm]42|[Tt]\d)$/.test(ws[ws.length - 1]) && ws.slice(1, -1).some((w) => /\d/.test(w))) ws.pop();   // 末尾の管理番号は1つだけ。F値は引かない
     return ws.join(" ");
   }
+  // Sold・Now のリンクの検索語だけの下ごしらえ（appraise.link_prep・link_query と同じ。2026-12-03。照合に使う titleToQuery は変えない）:
+  // 頭の管理番号（g268）・万台・LENS・MF・色の語を外し、数字1文字の型（EOS 7）を補う
+  const LINK_HEAD_CODE = /^\s*([A-Za-z]{1,2}\d{2,5})\s+(\S+)/, LINK_HEAD_BODY = /^(?:D\d{2,4}|F\d{2,3}|[EKX]\d{2,3}|[AS]\d{3,4}|[MZ]\d{2}|N(?:50|55|60|65|70|75|80|90|2000|4004|6006|8008))$/;
+  const LINK_SERIAL = /\d+(?:\.\d+)?\s*万\s*(?:番\s*)?台(?:代)?/g, LINK_WORD = /(?<![A-Za-z0-9\-])(?<!6 )(?:LENS|MF)(?![A-Za-z0-9\-])/gi;
+  const LINK_COLOR = /(?<![A-Za-z0-9\-])(?:black|silver)(?![A-Za-z0-9\-])(?!\s*(?:paint|chrome))|(?:ブラック|シルバー)(?!\s*(?:ペイント|クローム))/gi;
+  const LINK_ONE_DIGIT = /(?<![A-Za-z0-9\-])(EOS|Kiss|Mamiya|Canon|Nikon|Z|[DVC]-LUX|マミヤ|キヤノン|キャノン|ニコン)\s+([1-9])(?![A-Za-z0-9.\-\/+:×]|\s*(?:円|個|台|本|点|枚|回|年|月|日|号|番|速|段|倍|つ|コ(?!ン)|ヶ|か|セット))/gi;   // Nikon Z 5・Leica D-LUX 4 も（2026-12-03 続き）
+  const LINK_ONE_DIGIT_JA = { "マミヤ": "mamiya", "キヤノン": "canon", "キャノン": "canon", "ニコン": "nikon" };
+  // リンクの語の続きの直し（appraise の LINK_HEAD_NUM_RE〜link_extra と同じ。2026-12-03。どれもリンクだけ）
+  const LINK_HEAD_NUM = /^\s*\d{1,4}\)\s*/, LINK_HEAD_CODE2 = /^\s*([A-Za-z]{1,2}\d{3,5}[*_][A-Za-z0-9*_]*|\d{2,4}[A-Za-z]{2,6}\d{2,4})\s+/;
+  const LINK_USM = /(?<![A-Za-z])USM(?![A-Za-z])/i, LINK_ULTRASONIC = /(?<![A-Za-z])ULTRASONIC(?![A-Za-z])/gi, LINK_DI = /(?<=\d)(?=Di(?![A-Za-z]))/g;
+  const LINK_AF_LENS = /(?<![A-Za-z0-9\-])AF(?=\s*レンズ)/g, LINK_DUP_SPEC = /(?<![A-Za-z0-9.\-])\d{2,3}(?:-\d{2,3})?\s*\/\s*1\s*:\s*\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?/g;
+  const LINK_ZOOM_LENS = /(?<![A-Za-z0-9\-])ZOOM\s+(?=LENS(?![A-Za-z0-9\-]))/gi, LINK_LEICA = /leica|leitz|ライカ|ライツ/i;
+  const LINK_TAIL_WORDS = new Set(["vr", "ii", "iii", "iv", "ed", "wr", "lm", "pro", "asph", "asph.", "apo", "stm", "is", "os", "vc", "do", "dn", "di", "dg",
+    "art", "contemporary", "sports", "macro", "micro", "limited", "gm", "oss"]);
+  const LINK_STAR = /(?<![A-Za-z])((?:PENTAX-)?(?:DA|FA))\s?[*★☆](?![A-Za-z])/gi, LINK_T_STAR = /(?<![A-Za-z0-9\-])T\s?[*★☆]/;
+  const LINK_Z_S = /NIKKOR\s+Z\s+\d+(?:\.\d+)?(?:-\d+)?\s*mm\s+[fF]\s*\/?\s*\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\s+S(?![A-Za-z0-9\-])/i;
+  const LINK_FIXED_SKIP = new Set(["carl", "zeiss", "vario"]);
+  const hasBrand = (t) => C.brandsJa.some(([ja]) => t.includes(ja)) || (t.match(/[A-Za-z]+/g) || []).some((w) => !!C.brandsEn[w.toLowerCase()]);
+  function linkTail(prepped) {   // 7語で切れたすぐ後ろに続く型の語（3語まで）
+    const q7 = titleToQuery(prepped).split(" ").filter(Boolean);
+    if (q7.length < 7) return [];
+    const have = new Set(q7.map((w) => (w.toLowerCase() === "non-ai" ? "nonai" : w.toLowerCase())));
+    const full = titleToQuery(prepped, 20).split(" ").filter(Boolean);
+    let at = -1;
+    full.forEach((w, i) => { if (have.has(w.toLowerCase())) at = i; });
+    const out = [];
+    for (const w of full.slice(at + 1)) {
+      if (!LINK_TAIL_WORDS.has(w.toLowerCase()) || out.length >= 3) break;
+      out.push(w);
+    }
+    return out;
+  }
+  function linkExtra(q, prepped) {
+    let ws = String(q || "").split(" ").filter(Boolean);
+    const low = new Set(ws.map((w) => w.toLowerCase()));
+    const negAt = () => { const i = ws.findIndex((w) => w.startsWith("-")); return i < 0 ? ws.length : i; };
+    const tail = linkTail(prepped).filter((w) => !low.has(w.toLowerCase()));
+    if (tail.length) ws.splice(negAt(), 0, ...tail);
+    for (const m of String(prepped).matchAll(LINK_STAR)) ws = ws.map((w) => (w.toLowerCase() === m[1].toLowerCase() ? w + "*" : w));
+    if (LINK_T_STAR.test(prepped)) ws = ws.filter((w) => w !== "T");
+    if (ws.length && ws[0] === "Carl" && !ws.some((w) => w.toLowerCase() === "zeiss")) ws.splice(1, 0, "Zeiss");
+    if (LINK_Z_S.test(prepped) && !ws.includes("S")) ws.splice(negAt(), 0, "S");
+    return ws.join(" ");
+  }
+  function linkPrep(title) {
+    let t = String(title || "").normalize("NFKC");
+    const m = t.match(LINK_HEAD_CODE);
+    if (m) {   // すぐ後ろがメーカー名で、その後ろに数字のある語がある時だけ
+      const code = m[1], nxt = m[2], rest = t.slice(m[0].length);
+      const isBrand = !!C.brandsEn[nxt.toLowerCase().replace(/^[.\-]+|[.\-]+$/g, "")] || C.brandsJa.some(([ja]) => nxt.startsWith(ja));
+      if (isBrand && /\d/.test(rest) && !KNOWN_MODELS.has(code.toLowerCase()) && (/^[a-z]/.test(code) || !LINK_HEAD_BODY.test(code))) t = t.slice(m[0].length - nxt.length);
+    }
+    t = t.replace(LINK_HEAD_NUM, "");
+    const m2 = t.match(LINK_HEAD_CODE2);
+    if (m2 && !KNOWN_MODELS.has(m2[1].toLowerCase().replace(/[^a-z0-9]/g, "")) && hasBrand(t.slice(m2[0].length)) && /\d/.test(t.slice(m2[0].length))) t = t.slice(m2[0].length);
+    t = t.replace(LINK_ULTRASONIC, LINK_USM.test(t) ? " " : " USM ").replace(LINK_DI, " ").replace(LINK_AF_LENS, " ");
+    if (/\d\s*mm/i.test(t)) t = t.replace(LINK_DUP_SPEC, " ");
+    t = t.split("ブラックペイント").join(" Black Paint ").split("ブラッククローム").join(" Black Chrome ");
+    if (LINK_LEICA.test(t)) t = t.split("沈胴").join(" Collapsible ");
+    const fixed = (MQ && MQ.fixedLens && MQ.fixedLens.test(t)) || /[μµ]|ミュー/.test(t);
+    if (!fixed) t = t.replace(LINK_ZOOM_LENS, " ");
+    t = t.replace(LINK_SERIAL, " ").replace(LINK_WORD, " ");
+    if (!fixed) t = t.replace(LINK_COLOR, " ");   // レンズ一体のコンパクトの色は型違いの語なので今のまま
+    return t;
+  }
+  function linkQuery(title, query) {
+    const base = title ? titleToQuery(title) : "";
+    if (!title || (query && query !== base)) return [query || base, ""];   // 手で直した検索語などはそのまま
+    const p = linkPrep(title);
+    return [titleToQuery(p) || base, p];
+  }
+  // 数字1文字の型を補う（titleToQuery は1桁の数字を落とす）。余計な語を引いた後に足す（appraise.link_one_digit と同じ）
+  function linkOneDigit(q, prepped) {
+    const ws = String(q || "").split(" ").filter(Boolean);
+    for (const m of String(prepped || "").matchAll(LINK_ONE_DIGIT)) {
+      const word = LINK_ONE_DIGIT_JA[m[1]] || m[1].toLowerCase(), at = ws.findIndex((w) => w.toLowerCase() === word);
+      if (at >= 0 && !ws.includes(m[2])) ws.splice(at + 1, 0, m[2]);
+    }
+    return ws.join(" ");
+  }
   function queryForTitle(title, query) {   // appraise.query_for_title と同じ
+    const lq = linkQuery(title, query), prepped = lq[1];
+    query = lq[0];
     const t0 = String(title || "").normalize("NFKC");
     // レンズ固定のカメラで、後ろにレンズの仕様がある物だけ（Hasselblad 500C/M は除く）
     if (MQ && MQ.fixed.test(t0) && !/\bfor\b|用/i.test(t0) && /\d\s?mm/i.test(t0)) {
       const ws = [];
       for (const w of cleanQuery(ebaySearchQuery(query || titleToQuery(title), title)).split(" ").filter(Boolean)) {
         if (/^(\d+(?:-\d+)?mm|[Ff]\/?\d+(?:\.\d+)?)$/.test(w)) break;
-        if (MQ.family.test(w) || /^[Aa]\d{1,2}[Mm]?$/.test(w)) continue;
+        if (MQ.family.test(w) || /^[Aa]\d{1,2}[Mm]?$/.test(w) || (ws.length && prepped && LINK_FIXED_SKIP.has(w.toLowerCase()))) continue;
         ws.push(w);
       }
       // 型の名前（Mamiya 7 の 7 など、1桁で落ちる語）を補う
       const m = t0.match(MQ.fixed);
       for (const x of (m ? m[0].split(/\s+/) : [])) if (ws.length && !ws.some((w) => w.toLowerCase() === x.toLowerCase())) ws.splice(1, 0, x);
-      if (ws.length >= 2) return ws.join(" ");
+      if (ws.length >= 2) return linkOneDigit(ws.join(" "), prepped);
     }
     const q = query || titleToQuery(title);
-    return cleanQuery(ebaySearchQuery(q, title));
+    const cq = cleanQuery(ebaySearchQuery(q, title));
+    return linkOneDigit(prepped ? linkExtra(cq, prepped) : cq, prepped);
   }
   function modelQuery(title) {
     if (!MQ) return "";   // 決まりが届いていない古いデータ（呼ぶ側が自分の決まりか titleToQuery に戻す）
-    return modelWordsQ(titleToQuery(title, 20).split(" ").filter(Boolean)).join(" ");
+    return modelWordsQ(titleToQuery(linkPrep(title), 20).split(" ").filter(Boolean)).join(" ");   // 下ごしらえは build_store.model_query と同じ（2026-12-03）
   }
   const pick = (set, pool) => [...set].filter((x) => pool.has(x)).sort().join("|");
   const ALL_TI = C.allTitanium || [];
