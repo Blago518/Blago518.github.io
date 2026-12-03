@@ -220,6 +220,7 @@ function makeCore(DATA) {
     if (!tokens.has("mju")) return "";
     const nums = [...tokens].filter((t) => /^(?:[6-9]0|1[0-9]0|1[0-9]5|105|115)(?:vf)?$/.test(t)).map((t) => t.replace(/vf$/, "")).sort();
     if (tokens.has("panorama")) nums.push("panorama");  // 「μ[mju:] ZOOM PANORAMA」と μ ZOOM（35-70）は別の型（2026-12-01）
+    if (!nums.length && tokens.has("zoom")) nums.push("zoom");  // 数字の無い「μ-II ZOOM」は単焦点の μ-II と別物（appraise.mju_variant。2026-12-03）
     return nums.join(",");
   }
   // 名前の近い別の機種（Python の appraise.model_variant と同じ。2026-12-01 XA1 に XA＋A11、α7 初代に α7 II、Sigma EX に Art の額が当たった）
@@ -276,7 +277,18 @@ function makeCore(DATA) {
     "ノクチルックス": "noctilux", "ノクティルックス": "noctilux", "スーパーアンギュロン": "super-angulon", "デュアルレンジ": "dr" };
   const TAMRON_RE = /tamron|タムロン/i, TAMRON_DI_RE = /(?<![A-Za-z0-9])Di[\s\-]*(III|II)(?![A-Za-z0-9])/gi;
   const PENTAX_STAR_RE = /(?<![A-Za-z])(DA|FA)\s*(?:[*★☆]|スター|star(?![a-z]))/gi;
-  const MARK_TOKENS = ["di-ii", "di-iii", "da*", "fa*", "dr-not"];
+  // レンズの世代の印（appraise.LENS_GEN_MARKS・LENS_GEN_GROUPS を consts.lensGen で受け取る。2026-12-03）
+  const LG = C.lensGen || {}, LENS_GEN_RE = (LG.marks || []).map(([c, m, r]) => [new RegExp(c, "i"), m, new RegExp(r, "i")]);
+  const LENS_GEN_GROUPS = LG.groups || [], LENS_GEN_DROP = LG.drop || {}, LENS_GEN_TOKENS = (LG.marks || []).map((x) => x[1]);
+  const NIKON_AF_GEN = LG.afGen || [], NIKON_PRE_AI_RE = new RegExp("^(?:" + (LG.preAi || "(?!)") + ")$");
+  const lensGenMarks = (nf) => LENS_GEN_RE.filter(([c, , r]) => c.test(nf) && r.test(nf)).map((x) => x[1]).sort();
+  const MARK_TOKENS = ["di-ii", "di-iii", "da*", "fa*", "dr-not", "sony-a", "sony-e"].concat(LENS_GEN_TOKENS);
+  // Sony のレンズの G Master と、A マウント・E マウントの印（appraise.SONY_MARKS と同じ式。2026-12-03）
+  const SONY_MARKS = [
+    ["gm", /(?<![A-Za-z0-9])G\s*-?\s*(?:Master(?![a-z])|マスター)|(?<![A-Za-z0-9])GM(?![A-Za-z0-9])|(?<![A-Za-z0-9])SEL\d+[A-Z0-9]*GM\d?(?![A-Za-z])/i],
+    ["sony-a", /(?<![A-Za-z0-9])SAL\d|(?<![A-Za-z0-9])(?:SSM|SAM)(?![A-Za-z0-9])|(?<![A-Za-z0-9])A\s*-?\s*(?:マウント|mount(?![a-z]))|α\s*A(?![A-Za-z0-9])/i],
+    ["sony-e", /(?<![A-Za-z0-9])SEL\d|(?<![A-Za-z0-9\-])(?:FE|OSS)(?![A-Za-z0-9])|(?<![A-Za-z0-9])F?E\s*-?\s*(?:マウント|mount(?![a-z]))/i],
+  ];
   const LEICA_NOT_DR = ["rigid", "collapsible", "dr-not"], LEICA_NOT_DR_RE = /固定鏡[胴筒]|沈胴|沈鏡胴/;  // Summicron の DR ではない版の語（appraise.LEICA_NOT_DR）
   const PENTAX_K = ["k", "pk", "k-mount", "pentax-m", "pentax-a", "pentax-k", "pentax-f", "pentax-fa", "pentax-da", "da", "fa", "da*", "fa*"];
   const TAKUMAR_NOT_M42 = ["bayonet", "takumar-a", "takumar-f", "6x7"], CANON_LTM = ["l39", "ltm", "serenar"];
@@ -296,7 +308,7 @@ function makeCore(DATA) {
     if (out.has("minolta") || (out.has("sony") && !MOUNT3_E.some((w) => toks.has(w)))) out.add("alpha");
     return [...out];
   }
-  const nikonPreAi = (s) => lensy(s) && (s.has("auto") || [...s].some((t) => /^nikkor-[a-z]{1,2}$/.test(t)));  // Ai の前の Nikkor の銘（appraise._nikon_pre_ai）
+  const nikonPreAi = (s) => lensy(s) && (s.has("auto") || s.has("g:nk-new") || [...s].some((t) => /^nikkor-[a-z]{1,2}$/.test(t)));  // Ai の前の Nikkor の銘（appraise._nikon_pre_ai）
   const NIKON_GROUPS = [["af-s", "af-p", "af-i"], ["dx", "fx"]], NIKON_PC_OLD = ["pc", "pc-nikkor", "pc-micro"];
   const SIGMA_AF_ERA = ["ex", "dc", "dg", "dn", "hsm", "os", "art", "contemporary", "sports"];
   const anyIn = (s, ws) => ws.some((w) => s.has(w)), pickIn = (s, ws) => ws.filter((w) => s.has(w));
@@ -328,7 +340,37 @@ function makeCore(DATA) {
     if (!has(toks, (t) => t.includes("takumar"))) return "";
     if (has(toks, (t) => t === "smc" || t === "s-m-c" || t === "s.m.c" || t.includes("multi-coated") || t.startsWith("smc-")) || (toks.has("multi") && toks.has("coated"))) return "smc";
     if (has(toks, (t) => t === "super" || t.startsWith("super-"))) return "super";
+    if (has(toks, (t) => t === "auto" || t.startsWith("auto-"))) return "auto";   // Auto-Takumar（2026-12-03 から無印と分ける）
     return "plain";
+  }
+  const hasSmc = (ts) => has(ts, (t) => t === "smc" || t.startsWith("smc-"));
+  const smcOnly = (ts) => isPentax(ts) && !has(ts, (t) => t.includes("takumar")) && hasSmc(ts);   // appraise.smc_only
+  const pentax67Line = (ts) => (!formatOf(ts).split(",").includes("67") ? "" : has(ts, (t) => t.includes("takumar")) ? "t" : hasSmc(ts) ? "p" : "");
+  // レンズの世代の食い違い（appraise.lens_gen_conflict と同じ。"hard"／"soft"／""）
+  function lensGenConflict(qt, rt) {
+    if (!(lensy(qt) && lensy(rt))) return "";
+    let out = "";
+    for (const g of LENS_GEN_GROUPS) {
+      if ((g.ctx.length && !(g.ctx.some((w) => qt.has(w)) && g.ctx.some((w) => rt.has(w)))) || g.skip.some((w) => qt.has(w) || rt.has(w))) continue;
+      const a = g.marks.filter((w) => qt.has(w)), b = g.marks.filter((w) => rt.has(w));
+      if (a.length && b.length) {
+        if (!a.some((w) => b.includes(w))) return "hard";
+      } else if ((a.length || b.length) && g.one) {
+        if (g.one === "hard") return "hard";
+        out = "soft";
+      }
+    }
+    const f67 = (ts) => formatOf(ts).split(",").includes("67");
+    if ((isPentax(qt) || isPentax(rt)) && f67(qt) && f67(rt) && !!pentax67Line(qt) !== !!pentax67Line(rt)) out = "soft";
+    const lei = (ts) => ts.has("leica") || ts.has("leitz");
+    if (lei(qt) && lei(rt)) {
+      const lq = leicaMountOf(qt), lr = leicaMountOf(rt);
+      if (lq.split(",").includes("R") && !lr) {
+        if (leicaNames(rt).length) return "hard";
+        out = "soft";
+      } else if (lr.split(",").includes("R") && !lq) out = "soft";
+    }
+    return out;
   }
   // Nikon のレンズの素の AF（AF・Ai AF・AF-D）と AF-S・AF-P・AF-I は別のレンズ（appraise.nikon_af_conflict と同じ。2026-12-03）
   const NIKON_AF_S = ["af-s", "af-p", "af-i"];
@@ -370,7 +412,9 @@ function makeCore(DATA) {
         if (nikonPreAi(a) && !anyIn(a, NIKON_GEN) && (b.has("ai") || b.has("ai-s")) && !b.has("aikai") && !nikonPreAi(b)) return true;
       }
     }
-    { const tq = takumarLine(qt), tr = takumarLine(rt); if (tq && tr && tq !== tr) return true; }   // Super-Takumar／SMC Takumar／無印（appraise.takumar_line）
+    { const tq = takumarLine(qt), tr = takumarLine(rt); if (tq && tr && tq !== tr) return true;   // Super-Takumar／SMC Takumar／Auto-Takumar／無印（appraise.takumar_line）
+      const old = ["super", "auto", "plain"];   // 「SMC」とだけ書いた記録と、SMC ではない Takumar も別の世代（appraise.smc_only）
+      if ((old.includes(tq) && smcOnly(rt)) || (old.includes(tr) && smcOnly(qt))) return true; }
     const fuji = (s) => anyIn(s, ["fujifilm", "fuji", "fujinon"]);
     if (fuji(qt) && fuji(rt) && differ(pickIn(qt, ["xf", "xc"]), pickIn(rt, ["xf", "xc"]))) return true;
     if (isPentax(qt) && isPentax(rt)) {
@@ -383,6 +427,7 @@ function makeCore(DATA) {
       if (sq.length === 1 && sr.length === 1 && sq[0] !== sr[0]) return true;
     }
     if (both("tamron") && differ(tamronDi(qt), tamronDi(rt))) return true;
+    if (differ(pickIn(qt, ["sony-a", "sony-e"]), pickIn(rt, ["sony-a", "sony-e"]))) return true;  // Sony の A マウントの印と E マウントの印（appraise.SONY_MOUNT_MARKS）
     if (both("tamron") && qt.has("vc") !== rt.has("vc") && TAMRON_VC_BOTH.some((sp) => specIn(sp, qt, rt))) return true;  // VC 付きと VC 無し（appraise.TAMRON_VC_BOTH）
     return false;
   }
@@ -419,6 +464,17 @@ function makeCore(DATA) {
     // Nikon のチタン（F3/T・F2 Titan・FM2/T）は「チタン」と書いた物と型の字で書いた物を同じ語の組にそろえる（appraise._tokens。2026-12-03）
     for (const base of ["f3", "f2", "fm2"]) {
       if (out.has(base) && (out.has(base + "t") || (out.has("titanium") && !(base === "f2" && lensy(out))))) { out.add(base + "t"); out.add("titanium"); }
+    }
+    if (out.has("sony") && lensy(out)) for (const [w, rx] of SONY_MARKS) if (rx.test(nf)) out.add(w);  // appraise._tokens と同じ（2026-12-03）
+    // レンズの世代の印（appraise._tokens と同じ。2026-12-03）。レンズ（焦点距離の語がある物）だけ
+    if (lensy(out)) {
+      for (const mk of lensGenMarks(nf)) { out.add(mk); for (const w of (LENS_GEN_DROP[mk] || [])) out.delete(w); }
+      if (out.has("g:mm-rb") && out.has("rb")) out.add("rb67");
+      if (out.has("g:mm-rz") && out.has("rz")) out.add("rz67");
+      // Ai の前の銘（Auto・NIKKOR-S・New Nikkor）に「Ai」とだけ書いてあれば Ai改
+      if (out.has("ai") && !out.has("aikai") && !NIKON_AF_GEN.some((w) => out.has(w)) && !out.has("ai-s") && !out.has("nonai")
+          && has(out, (t) => t === "nikon" || t === "nikkor" || t.startsWith("nikkor-"))
+          && (out.has("auto") || out.has("g:nk-new") || has(out, (t) => NIKON_PRE_AI_RE.test(t)))) { out.delete("ai"); out.add("aikai"); }
     }
     if (lensy(out)) {  // カタカナの社外レンズの会社・Komuranon は、レンズの出品の時だけ（Python の THIRD_KANA・THIRD_ALIAS と同じ）
       for (const t of [...out]) if (C.thirdAlias && C.thirdAlias[t]) out.add(C.thirdAlias[t]);
@@ -457,15 +513,24 @@ function makeCore(DATA) {
         out = "soft";
       }
     }
+    // Sony の G Master: 片方にだけ GM がある時、GM の無い側に別物と分かる語があれば当てない. 無ければ soft（appraise.body_type_conflict。2026-12-03）
+    if (qt.has("sony") && rt.has("sony") && qt.has("gm") !== rt.has("gm")) {
+      if (SONY_NOT_GM.some((w) => (qt.has("gm") ? rt : qt).has(w))) return "hard";
+      out = "soft";
+    }
     // 社外レンズのマウント: 両方に書いてあって違えば当てない. 片方にしか書いていなければ soft（appraise.body_type_conflict。2026-12-03）
     if (MOUNT3_MAKERS.some((w) => qt.has(w) && rt.has(w))) {
       const mq = mount3Of(qt), mr = mount3Of(rt);
       if (differ(mq, mr)) return "hard";
       if ((mq.length > 0) !== (mr.length > 0)) out = "soft";
     }
-    return out;
+    // レンズの世代（appraise.lens_gen_conflict）
+    const lg = lensGenConflict(qt, rt);
+    if (lg === "hard") return "hard";
+    return lg || out;
   }
-  const SOFT_TOKENS = new Set(BODY_TYPES.flatMap((g) => Object.keys(g.soft)).concat(["aikai", "g", "contemporary", "sports"]));
+  const SOFT_TOKENS = new Set(BODY_TYPES.flatMap((g) => Object.keys(g.soft)).concat(["aikai", "g", "contemporary", "sports", "gm", "master"]));
+  const SONY_NOT_GM = ["za", "sony-a", "ssm", "sam", "g"];   // appraise.SONY_NOT_GM
   const WEAK_TOKENS = new Set(BODY_TYPES.flatMap((g) => Object.keys(g.weak)));  // 両方に書いてあって違う時だけ当てない語は、そろうこと・重なりの割合に数えない（appraise.WEAK_TOKENS）
   const MINOLTA_G_BOTH = [["85mm", "f1.4"]], NIKON_GEN = ["ai", "ai-s", "aikai", "nonai", "af", "af-s", "af-p", "af-i", "z", "dx"];
   const nikonLens = (s) => lensy(s) && has(s, (t) => t === "nikon" || t === "nikkor" || t.startsWith("nikkor-"));
@@ -920,7 +985,7 @@ function makeCore(DATA) {
       const digits = new Set([...rt].filter((t) => /\d/.test(t) && !skip(t)));
       if (!sub(digits, qt)) continue;
       if (!digits.size) {
-        const core = new Set([...rt].filter((t) => !COLORS.has(t) && !WEAK_TOKENS.has(t)));
+        const core = new Set([...rt].filter((t) => !COLORS.has(t) && !WEAK_TOKENS.has(t) && !LENS_GEN_TOKENS.includes(t)));
         if (![...core].some((t) => !BRAND_SET.has(t)) || !sub(core, qt)) continue;
       }
       let counted = new Set([...rt].filter((t) => !MARK_TOKENS.includes(t) && !skip(t)));  // 印の語（di-ii・da* など）は重なりの割合に数えない（appraise.match_sales）
