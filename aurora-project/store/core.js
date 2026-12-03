@@ -57,6 +57,28 @@ function makeCore(DATA) {
     if (e && /\d/.test(t.slice(0, e.index)) && !KNOWN_MODELS.has(e[0].trim().toLowerCase()) && !/^(ilce|dslr|nikon|canon)/i.test(e[0])) t = t.slice(0, e.index);
     return t;
   }
+  // 「◯◯マウント」「◯◯用」のメーカー名は、前に別のメーカー・ブランドがあればメーカーとして読まない（appraise.drop_mount_makers と同じ。2026-12-03
+  // 「東京光学 … Topcor-S … ライカL39マウント」「RICOH XR RIKENON … ペンタックスKマウント」）。前が社外レンズの会社のときは今までどおり
+  const MOUNT_TAIL = new RegExp("^(?:" + (C.mountTail || "(?!)") + ")", "i");
+  const OTHER_MAKER = new RegExp(C.otherMaker || "(?!)", "i"), MOUNT_KEEP = ["Carl", "Zeiss", "OM"];
+  function dropMountMakers(t) {
+    const found = [];
+    for (const [ja, en] of C.brandsJa) for (let i = t.indexOf(ja); i >= 0; i = t.indexOf(ja, i + ja.length)) found.push([i, i + ja.length, en]);
+    for (const m of t.matchAll(/[A-Za-z0-9αµ][A-Za-z0-9αµ.\-+]*/g)) {
+      const low = m[0].toLowerCase().replace(/^[.\-]+|[.\-]+$/g, "");
+      if (C.brandsEn[low]) { const s = m.index + m[0].length - m[0].replace(/^[.\-]+/, "").length; found.push([s, s + low.length, C.brandsEn[low]]); }
+    }
+    found.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let out = t;
+    for (const [s, e, en] of found) {
+      if (MOUNT_KEEP.includes(en) || !MOUNT_TAIL.test(t.slice(e))) continue;
+      if (found.some((x) => x[1] <= s && !t.slice(x[1], s).replace(/[ ・\-]/g, ""))) continue;   // 「ヤシカ コンタックスマウント」の2つめはマウントの名前の組
+      const before = found.filter((x) => x[0] < s && !MOUNT_KEEP.includes(x[2])).map((x) => x[2]);
+      if (before.some((x) => THIRD.has(x.toLowerCase()) || C.lensMakers.includes(x.toLowerCase()))) continue;
+      if (before.some((x) => x !== en) || OTHER_MAKER.test(t.slice(0, s))) out = out.slice(0, s) + " ".repeat(e - s) + out.slice(e);
+    }
+    return out;
+  }
   function titleToQuery(title, maxTokens = 7) {
     let t = stripSearchNoise(title.normalize("NFKC"));
     for (const [re, rep] of TITLE_FIXES) t = t.replace(re, rep);
@@ -91,6 +113,7 @@ function makeCore(DATA) {
     t = t.replace(/\b([fF]\d(?:\.\d)?(?:-\d(?:\.\d)?)?)([LGD])\b/g, "$1 $2");
     t = t.replace(/(?<![\d.-])(\d{2,3})-\s+(?=[fF]\d)/g, "$1mm ");  // 「EF 50- F1.2L」→ 50mm（appraise と同じ）
     t = t.replace(/[【】\[\]（）()「」『』★☆◆◇■□●○◎※!！?？/|｜,、。:：~〜♪#＃]+/g, " ");
+    t = dropMountMakers(t);
     let brand = "";
     const allBrands = [];
     // いちばん前に書かれたメーカー名を頭に（appraise.title_to_query と同じ。2026-11-26 「CONTAX TVS …（T2キャノン…」が Canon になっていた）
@@ -210,7 +233,7 @@ function makeCore(DATA) {
       if (t === "ais" || t === "ai-s") t = "ai-s";
       if (/^α\d/.test(t)) t = "a" + t.slice(1);  // Sony の α7 と a7 は同じ（appraise._tokens）
       out.add(t);
-      const m = /^([a-z]+)-\d+[a-z]?$/.exec(t);  // Jupiter-12 → jupiter も（Python の _tokens と同じ）
+      const m = /^([a-z]+)-(?:\d+[a-z]?|[a-z]{1,2})$/.exec(t);  // Jupiter-12 → jupiter、Topcor-S → topcor も（Python の _tokens と同じ）
       if (m && THIRD.has(m[1])) out.add(m[1]);
     }
     for (const [kana, word] of Object.entries(C.sovietKana || {})) if (String(s).includes(kana)) out.add(word);  // カタカナの旧ソ連製（Python の SOVIET_KANA と同じ）
@@ -421,6 +444,9 @@ function makeCore(DATA) {
   const LINK_STAR = /(?<![A-Za-z])((?:PENTAX-)?(?:DA|FA))\s?[*★☆](?![A-Za-z])/gi, LINK_T_STAR = /(?<![A-Za-z0-9\-])T\s?[*★☆]/;
   const LINK_Z_S = /NIKKOR\s+Z\s+\d+(?:\.\d+)?(?:-\d+)?\s*mm\s+[fF]\s*\/?\s*\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\s+S(?![A-Za-z0-9\-])/i;
   const LINK_FIXED_SKIP = new Set(["carl", "zeiss", "vario"]);
+  // 頭の 数字5桁＋英字3字 の管理番号・「◯ショット」・Tamron の G2（appraise の LINK_HEAD_CODE3_RE・LINK_SHOT_RE・LINK_G2_RE と同じ。2026-12-03）
+  const LINK_HEAD_CODE3 = /^\s*(\d{5}[A-Za-z]{3})\s+/, LINK_SHOT = /(?<![A-Za-z0-9.\-])[\d,]+\s*ショット/g;
+  const LINK_TAMRON = /tamron|タムロン/i, LINK_G2 = /(?<![A-Za-z0-9\-])G2(?![A-Za-z0-9\-])/;
   const hasBrand = (t) => C.brandsJa.some(([ja]) => t.includes(ja)) || (t.match(/[A-Za-z]+/g) || []).some((w) => !!C.brandsEn[w.toLowerCase()]);
   function linkTail(prepped) {   // 7語で切れたすぐ後ろに続く型の語（3語まで）
     const q7 = titleToQuery(prepped).split(" ").filter(Boolean);
@@ -446,6 +472,7 @@ function makeCore(DATA) {
     if (LINK_T_STAR.test(prepped)) ws = ws.filter((w) => w !== "T");
     if (ws.length && ws[0] === "Carl" && !ws.some((w) => w.toLowerCase() === "zeiss")) ws.splice(1, 0, "Zeiss");
     if (LINK_Z_S.test(prepped) && !ws.includes("S")) ws.splice(negAt(), 0, "S");
+    if (LINK_TAMRON.test(prepped) && LINK_G2.test(prepped) && !ws.includes("G2")) ws.splice(negAt(), 0, "G2");
     return ws.join(" ");
   }
   function linkPrep(title) {
@@ -459,6 +486,9 @@ function makeCore(DATA) {
     t = t.replace(LINK_HEAD_NUM, "");
     const m2 = t.match(LINK_HEAD_CODE2);
     if (m2 && !KNOWN_MODELS.has(m2[1].toLowerCase().replace(/[^a-z0-9]/g, "")) && hasBrand(t.slice(m2[0].length)) && /\d/.test(t.slice(m2[0].length))) t = t.slice(m2[0].length);
+    const m3 = t.match(LINK_HEAD_CODE3);
+    if (m3 && !KNOWN_MODELS.has(m3[1].toLowerCase()) && hasBrand(t.slice(m3[0].length)) && /\d/.test(t.slice(m3[0].length))) t = t.slice(m3[0].length);
+    t = t.replace(LINK_SHOT, " ");
     t = t.replace(LINK_ULTRASONIC, LINK_USM.test(t) ? " " : " USM ").replace(LINK_DI, " ").replace(LINK_AF_LENS, " ");
     if (/\d\s*mm/i.test(t)) t = t.replace(LINK_DUP_SPEC, " ");
     t = t.split("ブラックペイント").join(" Black Paint ").split("ブラッククローム").join(" Black Chrome ");
@@ -517,9 +547,22 @@ function makeCore(DATA) {
   };
 
   // カタカナの間の横棒は長音（「ケ-ス」。appraise.detect_flags と同じ。2026-11-26）
+  // 別の機種の型を3つ以上並べただけの商品名は対応機種の一覧（appraise.model_list_title と同じ。2026-12-03）
+  const MODEL_LIST_SKIP = new RegExp(C.modelListSkip || "^", "i"), MODEL_LIST_WORD = new RegExp("^(?:" + (C.modelListWord || "(?!)") + ")$");
+  function modelListTitle(title) {
+    const t = String(title || "").normalize("NFKC");
+    if (MODEL_LIST_SKIP.test(t)) return false;
+    let run = new Set();
+    for (const w of t.split(/\s+/).filter(Boolean)) {
+      if (MODEL_LIST_WORD.test(w)) { run.add(w.toLowerCase().replace(/-/g, "")); if (run.size >= 3) return true; } else run = new Set();
+    }
+    return false;
+  }
   function detectFlags(title) {
     const t = String(title || "").replace(/(?<=[ァ-ヶ])[-‐‑–—−－ｰ](?=[ァ-ヶ])/g, "ー");
-    return FLAG_RES.filter(([, re]) => re.test(t)).map(([n]) => n);
+    const flags = FLAG_RES.filter(([, re]) => re.test(t)).map(([n]) => n);
+    if (!flags.includes("付属品のみ?") && modelListTitle(t)) flags.push("付属品のみ?");
+    return flags;
   }
 
   // 焦点距離（50mm・5cm）があればレンズ
