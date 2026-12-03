@@ -50,6 +50,7 @@ function makeCore(DATA) {
     t = t.replace(/(?<![A-Za-z0-9.\-])[A-Za-z]{2,3}\d{4,}[A-Za-z]\d{1,2}(?![A-Za-z0-9.\-])/g, (tok, at, all) =>
       (KNOWN_MODELS.has(tok.toLowerCase()) || /^s[ae]l/i.test(tok) || !/\d/.test(all.slice(0, at)) ? tok : " "));
     t = t.replace(/^\s*(?!645\b|67\b|66\b)\d{1,6}\s+(?=\D)/, "");   // 頭の数字だけの語は管理番号（appraise.strip_search_noise と同じ。2026-12-03）
+    t = t.replace(/#(?=[A-Za-z0-9\-]*\d)[A-Za-z0-9][A-Za-z0-9\-]{2,}/g, " ");   // 「#」の付いた管理番号（#E-28JL61-1954。appraise.strip_search_noise と同じ。2026-12-03）
     // Olympus の製品コード（F3489 など。appraise.strip_search_noise と同じ。2026-12-03）
     if (/olympus|オリンパス/i.test(t)) t = t.replace(/(?<![A-Za-z0-9.\-])F\d{4}(?![A-Za-z0-9.\-])/g, " ");
     // 商品名の最後に付いた管理番号（ABCD123・100001A1000 の形。ILCE6400 などは型番）
