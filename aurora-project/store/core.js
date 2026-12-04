@@ -265,7 +265,15 @@ function makeCore(DATA) {
     const rok = (s) => some(s, (t) => t.includes("rokkor")), mm = (s) => s.has("m-rokkor") || (s.has("m") && rok(s));
     if (qt.has("minolta") && rok(qt) && rok(rt) && mm(qt) !== mm(rt)) return true;
     if (LENS_3RD.some((w) => qt.has(w) && rt.has(w)) && E_MOUNT.some((w) => rt.has(w)) && !E_MOUNT.some((w) => qt.has(w))) return true;
+    if (qt.has("ricoh") && rt.has("ricoh") && ricohGrKind(qt) !== ricohGrKind(rt)) return true;
     return false;
+  }
+  // Ricoh GR の型（appraise.ricoh_gr_kind と同じ。2026-12-04）: フィルムの GR1・GR1s・GR1v・GR21・GR10／L39 のレンズの GR／型番の無い GR を別物に
+  const RICOH_GR_FILM = ["gr1", "gr1s", "gr1v", "gr21", "gr10"];
+  function ricohGrKind(t) {
+    for (const k of RICOH_GR_FILM) if (t.has(k)) return k;
+    if (t.has("gr")) return (t.has("l39") || t.has("ltm") || t.has("l")) ? "lens" : "gr";
+    return "";
   }
   // レンズの版・機能の語（Python の appraise.lens_variant_conflict と同じ。2026-12-03 ゼニガメの調べ）: 同じ焦点距離・F値でも別のレンズ
   // 片方にだけあれば当てない＝Canon EF・EF-S の STM、Canon EF 100mm F2.8 の USM（CANON_USM_BOTH。売れた記録で確かめた機種だけ）
