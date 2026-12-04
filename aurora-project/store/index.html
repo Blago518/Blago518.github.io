@@ -111,6 +111,52 @@ details{margin-top:10px}summary{font-weight:700;font-size:13px;color:var(--ok);c
 #toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 84px);background:#0b2236;color:#fff;border-radius:12px;padding:12px 14px;
 font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}#toast.show{opacity:1}
 code{background:#eef2f6;padding:2px 5px;border-radius:5px;font-size:12px;word-break:break-all}
+/* 入札タブの色はパソコンの鑑定の画面と同じ黄色系（2026-12-04 オーナー「配色や構成もスマホ用に同じものを作ってください」）。
+   値は extension_template.js の「色（黄色系）」の --y- と同じ（明るい表示・暗い表示）。OK 緑／NO 赤は 11-22 の決まりのまま */
+:root{--y-bg:#fff8e1;--y-bg2:#fff1c9;--y-hi:#ffe08a;--y-bar:#b7791f;--y-line:#e6cf85;--y-ink:#14263a;--y-sub:#4f3f12;
+  --y-title:#5c4200;--y-sep:#f6e3a1;--y-sepink:#3d2e06;--y-btn:#f3dc8e;--y-btnink:#3d2e06;--y-pill:#5c3d00;--y-pillink:#fff;--y-ok:#ffe08a;--y-okink:#3d2e06;
+  --y-in:#fffdf5;--y-soon:#ffeab0;--y-link:#084a70;--y-x:#c2255c;--y-xs:#8a1538;--y-good:#1f7a5c;--y-bad:#a4473a;--y-warn:#8a6514}
+@media (prefers-color-scheme:dark){:root{--y-bg:#2b2410;--y-bg2:#352c12;--y-hi:#4d3d0c;--y-bar:#f2c94c;--y-line:#5c4a1c;--y-ink:#f6f1e2;--y-sub:#f5e9c3;
+  --y-title:#f2d79a;--y-sep:#4a3c14;--y-sepink:#f6e7b8;--y-btn:#4a3c14;--y-btnink:#f6e7b8;--y-pill:#f2c94c;--y-pillink:#2b2410;--y-ok:#4d3d0c;--y-okink:#fff3c4;
+  --y-in:#1c1707;--y-soon:#3d3210;--y-link:#b4e1fa;--y-x:#ff8fb1;--y-xs:#ffc9d9;--y-good:#6fdcad;--y-bad:#ff9a8a;--y-warn:#f2c94c}}
+body:has(#bid:not([hidden])){background:var(--y-bg)}
+#bid .card{background:var(--y-bg);color:var(--y-ink);box-shadow:none;border:0;padding-left:0;padding-right:0}
+#bid .s,#bid .empty,#bid .pickwhy{color:var(--y-sub)}
+#bid .bid{border-bottom-color:var(--y-line)}
+#bid .bid .tt a{color:var(--y-link)}
+#bid .bid .max strong{color:var(--y-good)}#bid .bid.tent .max strong{color:var(--y-warn)}#bid .bid .max.no strong{color:var(--y-bad)}
+#bid .yn.ok{background:#1f7a5c;color:#fff}#bid .yn.no{background:#a4473a;color:#fff}
+#bid .hot{color:var(--y-x)}
+#bid .seenfold{background:var(--y-bg2);border:1px solid var(--y-line);color:var(--y-title)}
+#bid .seenfold span{color:var(--y-sub)}
+#bid .seenfold.recfold,#bid .seenfold.instfold,#bid .seenfold.rsvfold,#bid .seenfold.donefold{border-left:5px solid var(--y-bar);gap:8px;text-align:left;justify-content:flex-start}
+#bid .seenfold.recfold>span,#bid .seenfold.instfold>span,#bid .seenfold.rsvfold>span,#bid .seenfold.donefold>span{margin-left:auto}
+#bid .seenfold.recfold,#bid .seenfold.rsvfold{display:grid;grid-template-columns:1fr auto;column-gap:8px;row-gap:2px;align-items:center}
+#bid .seenfold.recfold b,#bid .seenfold.rsvfold b{grid-column:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bid .seenfold.recfold>span,#bid .seenfold.rsvfold>span{grid-column:2;grid-row:1}
+#bid .seenfold small{grid-column:1/-1;font-size:12px;font-weight:400;color:var(--y-sub);min-width:0}
+#bid .seenfold.recfold{margin-top:4px}
+#bid .seenfold.downfold,#bid .seenfold.midfold{background:var(--y-sep);border-color:var(--y-line);color:var(--y-sepink);text-align:left}
+#bid .seenfold.rsvsub{background:var(--y-bg);border-color:var(--y-line);color:var(--y-sub)}
+#bid .grp{background:var(--y-sep);color:var(--y-sepink);border:0;border-radius:6px;padding:0 4px;margin:10px 0 4px}
+#bid .grpnext{background:none;border:1px solid currentColor;color:var(--y-sepink)}
+#bid .mini{background:var(--y-btn);color:var(--y-btnink)}
+#bid .mini.main{background:var(--y-pill);color:var(--y-pillink)}
+#bid .seenbtn,#bid .openbtn,#bid .why{background:var(--y-in);border-color:var(--y-line);color:var(--y-sub)}
+#bid .seenbtn[aria-pressed="true"]{background:var(--y-ok);border-color:var(--y-bar);color:var(--y-okink)}
+#bid .why.on{background:var(--y-title);border-color:var(--y-title);color:var(--y-bg)}
+#bid .tag{background:var(--y-bg2);color:var(--y-x);border:1px solid var(--y-x)}
+#bid .tag.pick,#bid .tag.rsvtest{background:var(--y-pill);color:var(--y-pillink);border:0}
+#bid .tag.ok,#bid .tag.trust,#bid .tag.done{background:var(--y-ok);color:var(--y-okink);border:0}
+#bid .tag.tent{background:var(--y-soon);color:var(--y-title);border:1px solid var(--y-line)}
+#bid .tag.skip,#bid .tag.same{background:var(--y-bg2);color:var(--y-sub);border:0}
+#bid .bid.pk{background:var(--y-hi);border-left-color:var(--y-bar)}#bid .bid.pkno{border-left-color:var(--y-line)}
+#bid .rsvbox{border-left-color:var(--y-bar)}#bid .rsvst{color:var(--y-ink)}
+#bid .rsvmk{flex:none;font-size:18px;font-weight:900;color:var(--y-sub);line-height:1.2}#bid .rsvmk.g{color:var(--y-good)}
+#bid .bid .max.rsvmax strong{color:var(--y-ink)}
+#bid .bid .links.rsvlinks{grid-template-columns:repeat(3,1fr)}
+#bid .linkbtn{color:var(--y-link)}
+#bid .rec.flash,#bid .bid.flash{background:var(--y-hi)}
 </style>
 </head>
 <body>
@@ -213,10 +259,6 @@ code{background:#eef2f6;padding:2px 5px;border-radius:5px;font-size:12px;word-br
 
 <!-- ===================================================== おすすめ -->
 <section id="bid" hidden>
-  <div class="card">
-    <div class="chips" id="bidChips"></div>
-    <div class="s mt" id="bidInfo"></div>
-  </div>
   <div class="card" id="bidList"><div class="empty">設定タブでデータを読み込んでください</div></div>
 </section>
 <section id="rec" hidden>
@@ -1447,11 +1489,11 @@ function renderSweet() {
 }
 
 // ------------------------------------------------------------ 入札（Mac が毎朝つくる入札候補。今日・明日に終わる物）
-// 並び: Mac の一覧と同じ（今日の予約リスト8本が先頭 → 売れ筋・$99超が上、勝ちやすさ1割未満は下。2026-11-18〜20 の決定）。終わる順にも切り替えられる
+// 並び: パソコンの鑑定の画面の「おすすめの入札」と同じ（根拠の組 → 上限額の高い順。2026-12-04）
 // 1件ごとに: 上限額（入札欄に入れる額）を大きく／ヤフオク・Sold・Now・調べる・予約
 // ［予約］: ヤフオクの URL をコピーして、拡張機能と同じオークファンの予約ページ（tools.aucfan.com/v2/snipe/item）を開く。
 //   上限額は画面の下の帯に出したまま（戻ってきても見える）。予約したら帯の［予約した］で記録する（押す前には記録しない）
-const LS_BIDF = "storeBidFilter", LS_BIDDONE = "storeBidDone", LS_BIDSORT = "storeBidSort";
+const LS_BIDDONE = "storeBidDone";
 // 確認済み（2026-11-26 オーナー「スマホアプリの入札タブでも、確認済みボタンほしいね」）: パソコンの拡張機能の「確認済み」と同じ。
 // 確認済みにしたカードは予約済みと同じく薄くする（2026-11-26 オーナー「確認済みにしたら、薄くホワイトアウトしたい」）。
 // 押すと「共有_店舗」に「確認済み」の行を送り、翌朝 Mac が入札の記録と照らして、確認済みなのに入札しなかった物を「Mac_見送り」へ（入札しなかった意図を学ぶ）
@@ -1466,9 +1508,10 @@ const LS_BIDINST = "storeBidInstOpen";
 const LS_BIDGRP = "storeBidGrpClosed";   // 根拠の組のうち、たたんだ組（初めは全部開く）
 const LS_BIDDONEINFO = "storeBidDoneInfo";   // ［予約した］の商品名・URL・上限・終了（今の候補に無い予約も「予約済み」に出す）
 const LS_BIDMID = "storeBidMidOpen";      // 「評価やや低い・取引多い」の枠を開いているか（初めは開く）
-const EV_NAMES = ["売れた記録あり", "相場メモだけ", "鑑定表・仮", "型を写真で確認"];
-// 区切りの組: 別の型の記録だけを当てた行（Mac の typeOnly）は、鑑定表・仮とは別の「型を写真で確認」（予約リストの枠と同じ名前。2026-12-03）
-const evGroup = (i) => (i.typeOnly ? 3 : Math.min(2, bidEvidence(i)));
+// 組の名前はパソコンの REC_EV_LABEL と同じ。別の型の記録だけを当てた行（Mac の typeOnly）は、パソコンと同じく3つ目の組（2026-12-04）。
+// カードには今までどおり「型が商品名で決まらない（写真で確認）」の印が出る
+const EV_NAMES = ["売れた記録あり", "相場メモだけ", "鑑定表・仮・型違いの記録（sold で確認）"];
+const evGroup = (i) => (i.typeOnly ? 2 : Math.min(2, bidEvidence(i)));
 const INSTANT_MIN = 0.4;       // 即決価格が上限額の4割未満は付属品・別物の取り違えが多いので、即決の枠に出さない（拡張機能・appraise.INSTANT_MIN_RATIO と同じ）
 function pickOf(id) {          // ゼニガメの推奨・見送り（古物台帳「共有_ゼニガメの推奨」→ bids.picks）。表示と即決の枠の中の並びだけに使う
   const p = DATA && DATA.bids && DATA.bids.picks && DATA.bids.picks[String(id)];
@@ -1496,7 +1539,10 @@ function instantProfit(i) {
 }
 const bidOpen = new Set();   // 確認済みのうち、いま開いているカード（開き直すと、またたたまれる）
 const SNIPE_URL = "https://tools.aucfan.com/v2/snipe/smpitem?via=spmenu";   // スマホ用の入札予約（URL を入れる画面。2026-11-22 オーナーが教えてくれた）
-let bidFilter = lsGet(LS_BIDF, "reserve"), bidSort = lsGet(LS_BIDSORT, "rank");
+// パソコンの鑑定の画面と同じ構成（2026-12-04 オーナー「スマホアプリでは金額順になってない、カテゴリがない、など鑑定画面と異なる部分があります。
+// 配色や構成もスマホ用に同じものを作ってください」）: 予約／確認不要／相場確認の切り替えと「終わる順」をやめ、パソコンの「おすすめの入札」と同じく
+// 全部の候補を1つの枠で、根拠の組（売れた記録あり／相場メモだけ／鑑定表・仮・型違いの記録）→ 上限額の高い順に出す。今日の予約は「予約」の札
+const LS_BIDREC = "storeBidRecOpen";      // おすすめの入札の枠を開いているか（初めは開く。パソコンの LS_REC と同じ）
 function toast(msg) { const t = $("toast"); if (!t) return; t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
 function endAt(s) { const d = Date.parse(String(s || "").replace(" ", "T")); return isNaN(d) ? null : d; }
 function leftText(ms) { const m = Math.round(ms / 60000); return m < 60 ? `あと${m}分` : m < 48 * 60 ? `あと${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + "分" : ""}` : `あと${Math.floor(m / 1440)}日`; }
@@ -1583,7 +1629,6 @@ function renderBids() {
   const B = DATA && DATA.bids, now = Date.now();
   renderBidBar();
   if (!B || !Array.isArray(B.items)) {
-    $("bidChips").innerHTML = ""; $("bidInfo").textContent = "";
     $("bidList").innerHTML = rsvFold(now) + `<div class="empty">${DATA ? "入札候補がまだ届いていません（Mac の毎朝の更新で届きます）" : "設定タブでデータを読み込んでください"}</div>`;
     return;
   }
@@ -1593,21 +1638,13 @@ function renderBids() {
   const doneList = liveAll.filter((i) => done[i.id]), live = liveAll.filter((i) => !done[i.id]);
   // 即決価格が上限額以下の出品は、一番上の「即決で買える」の枠へ（下の一覧には重ねて出さない）
   const instant = live.filter(isInstant), instId = new Set(instant.map((i) => i.id));
-  const byId = Object.fromEntries(live.filter((i) => !instId.has(i.id)).map((i) => [i.id, i]));
-  const reserve = (B.reserve || []).filter((r) => !(byId[r.id] && (downOf(byId[r.id]) || byId[r.id].mid))).map((r) => byId[r.id] && Object.assign({}, byId[r.id], { _tag: "予約" })).filter(Boolean);
   // 評価99.5%未満・シャッター不良は上の候補から外し、一番下のたたんだ枠へ（2026-12-01 オーナーが選択式で「両方とも下へ移す」。判定・上限額は同じ）
   const down = live.filter((i) => downOf(i)), up = live.filter((i) => !downOf(i) && !i.mid && !instId.has(i.id));
   // 評価99.0〜99.4%・評価の件数1,000以上は、外した候補の上の別の枠（2026-12-03 オーナーが選択式で「別の枠で上に出す」。Mac の印 i.mid。判定・上限額は同じ）
   const mids = live.filter((i) => !downOf(i) && i.mid && !instId.has(i.id)).sort(bidOrder);
-  const sure = up.filter((i) => !i.check), check = up.filter((i) => i.check);
-  if (bidFilter === "reserve" && !reserve.length) bidFilter = "sure";
-  $("bidChips").innerHTML = [["reserve", `予約 ${reserve.length}`], ["sure", `確認不要 ${sure.length}`], ["check", `相場確認 ${check.length}`]]
-    .map(([k, t]) => `<button class="chip" data-f="${k}" aria-pressed="${k === bidFilter}">${t}</button>`).join("");
-  const bt = String(B.built || "").match(/^\d{4}-(\d\d)-(\d\d) (\d\d:\d\d)/);   // 価格の時点はカードごとに「◯時点」と出るので、ここは作った時刻だけ（1行に収める）
-  $("bidInfo").innerHTML = `${bt ? `${+bt[1]}/${+bt[2]} ${bt[3]}` : esc(B.built)} 作成・<button class="linkbtn" type="button" data-sort="1">${bidSort === "end" ? "上限の高い順に戻す" : "終わる順に並べる"}</button>`;
-  let list = bidFilter === "reserve" ? reserve : bidFilter === "check" ? check : sure;
-  if (bidSort === "end") list = list.slice().sort((a, b) => (endAt(a.end) || 9e15) - (endAt(b.end) || 9e15));
-  else list = list.slice().sort(bidOrder);   // 売れた記録が根拠 → 自分で入れた相場 → 推定、同じ中は上限の高い順（2026-12-01 オーナー）
+  // 今日の予約リスト（Mac の10本）は、パソコンと同じく「予約」の札だけ（並びは変えない）
+  const resIds = new Set((B.reserve || []).map((r) => String(r.id)));
+  const list = up.map((i) => (resIds.has(String(i.id)) ? Object.assign({}, i, { _tag: "予約" }) : i)).sort(bidOrder);   // 売れた記録が根拠 → 自分で入れた相場 → 推定、同じ中は上限の高い順（2026-12-01 オーナー）
   // 確認済みは枠ごとに、その枠の一番上の1行にまとめてたたむ（2026-11-26 オーナー「確認済みは1行に折り畳んでほしい」「畳んだ1行は上に移動」、
   // 2026-12-02「販売実績があるもの、予測のものなど、カテゴリ別に」）
   const seenMap = lsGet(LS_BIDSEEN, {});
@@ -1624,24 +1661,31 @@ function renderBids() {
     + (doneOpen ? doneList.map((i) => bidCard(i, B, done, now, "")).join("") + others.map(doneOtherCard).join("") : "") : "";
   // 即決で買える（たためる。開閉を覚える）。ゼニガメの推奨を上・見送りを下、同じ中は Mac の並びのまま
   const instOpen = lsGet(LS_BIDINST, true), pkRank = (i) => { const p = pickOf(i.id); return !p ? 1 : p.kind === "ok" ? 0 : 2; };
-  const instRows = instant.map((i, k) => ({ i, k })).sort((a, b) => pkRank(a.i) - pkRank(b.i) || a.k - b.k).map((x) => x.i);
+  const gap = (i) => (bidMax(i) || 0) - (i.buyNow || 0);   // パソコンの instant の並び（上限額 − 即決価格 の大きい順）→ instantOrder（推奨 → 札なし → 見送り）
+  const instRows = instant.slice().sort((a, b) => gap(b) - gap(a)).map((i, k) => ({ i, k })).sort((a, b) => pkRank(a.i) - pkRank(b.i) || a.k - b.k).map((x) => x.i);
   const nPick = instRows.filter((i) => pkRank(i) === 0).length;
   const instFold = instRows.length ? `<button class="seenfold instfold" type="button" data-instfold="1" aria-expanded="${instOpen}">即決で買える ${instRows.length}件${nPick ? `（推奨 ${nPick}件）` : ""}<span>${instOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
     + (instOpen ? frame("inst", instRows, true) : "") : "";
-  // 根拠の組ごとに区切りの1行（パソコンのおすすめの入札と同じ名前）。終わる順のときは区切らない
-  const body = !list.length ? `<div class="empty">${bidFilter === "check" ? "相場確認の候補はありません" : "いま確認なしで入札できる候補はありません。［相場確認］も見てください"}</div>`
-    : bidSort === "end" ? frame("all", list)
+  // おすすめの入札（パソコンの details.rec と同じ見出し）。中は根拠の組ごとに区切りの1行（パソコンと同じ言葉「◯ 件 ― 上限額の高い順」）、
+  // その下に評価やや低い・外した候補（パソコンも同じ枠の中の一番下）
+  const groups = !list.length ? `<div class="empty">今の時点で入札できるおすすめはありません（終わった出品は外しています）</div>`
     : (() => {   // 組を押すとたたむ・［次の組へ ↓］で次の組の頭へ（2026-12-03 オーナー「売れた記録あり、などのカテゴリも折り畳めるように。単価が低くなったら、相場メモだけなど次のカテゴリに簡単にいけるように」。パソコンと同じ）
-        const shut = lsGet(LS_BIDGRP, {}), evs = [0, 1, 2, 3].filter((ev) => list.some((i) => evGroup(i) === ev));
+        const shut = lsGet(LS_BIDGRP, {}), evs = [0, 1, 2].filter((ev) => list.some((i) => evGroup(i) === ev));
         return evs.map((ev, n) => { const rows = list.filter((i) => evGroup(i) === ev), closed = !!shut["ev" + ev], nx = evs[n + 1];
-          return `<div class="grp" data-grp="${ev}" id="grp-ev${ev}"><button class="grpfold" type="button" data-grpfold="ev${ev}" aria-expanded="${!closed}">${closed ? "▸" : "▾"} ${EV_NAMES[ev]} ${rows.length}件<span>上限の高い順</span></button>`
+          return `<div class="grp" data-grp="${ev}" id="grp-ev${ev}"><button class="grpfold" type="button" data-grpfold="ev${ev}" aria-expanded="${!closed}">${closed ? "▸" : "▾"} ${EV_NAMES[ev]} ${rows.length}件 ― 上限額の高い順</button>`
             + (nx === undefined ? "" : `<button class="grpnext" type="button" data-grpnext="ev${nx}">次の組へ ↓</button>`) + `</div>` + (closed ? "" : frame("ev" + ev, rows)); }).join(""); })();
-  const downFold = down.length ? `<button class="seenfold downfold" type="button" data-downfold="1" aria-expanded="${downOpen}">外した候補 ${down.length}件<span>${downOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
+  const downFold = down.length ? `<button class="seenfold downfold" type="button" data-downfold="1" aria-expanded="${downOpen}">外した候補 ${down.length}件 ― 判定・上限額はそのまま<span>${downOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
     + (downOpen ? frame("down", down.slice().sort(bidOrder)) : "") : "";
   const midOpen = lsGet(LS_BIDMID, true);
   const midFold = mids.length ? `<button class="seenfold midfold" type="button" data-midfold="1" aria-expanded="${midOpen}">評価やや低い・取引多い ${mids.length}件<span>${midOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
     + (midOpen ? frame("mid", mids) : "") : "";
-  $("bidList").innerHTML = doneFold + instFold + rsvFold(now) + body + midFold + downFold;   // サトシの予約は即決の次（パソコンと同じ並び）
+  const bt = String(B.built || "").match(/^(\d{4}-\d\d-\d\d) 0?(\d+:\d\d)/), td = new Date(now);
+  const ymd = `${td.getFullYear()}-${String(td.getMonth() + 1).padStart(2, "0")}-${String(td.getDate()).padStart(2, "0")}`;
+  const built = !bt ? "" : bt[1] === ymd ? `今朝 ${bt[2]} 時点の候補` : `${+bt[1].slice(5, 7)}/${+bt[1].slice(8)} ${bt[2]} 時点の候補`;
+  const nRes = list.filter((i) => i._tag).length, recOpen = lsGet(LS_BIDREC, true);
+  const recHead = `<button class="seenfold recfold" type="button" data-recfold="1" aria-expanded="${recOpen}"><b>おすすめの入札 ${list.length}件${nRes ? `（うち予約 ${nRes}件）` : ""}</b>${built ? `<small>${esc(built)}</small>` : ""}<span>${recOpen ? "たたむ ▴" : "開く ▾"}</span></button>`;
+  const body = recHead + (recOpen ? groups + midFold + downFold : "");
+  $("bidList").innerHTML = doneFold + instFold + rsvFold(now) + body;   // 入札済み（予約済み）→ 即決 → サトシの予約 → おすすめの入札（パソコンと同じ並び）
   // 組の区切りは、その組を見ている間は上の帯のすぐ下に貼り付ける（2026-12-03 サトシ。上から入札していき、上限額が下がったら［次の組へ ↓］）
   const hdr = document.querySelector("header"); if (hdr) document.documentElement.style.setProperty("--hdr", hdr.offsetHeight + "px");
 }
@@ -1651,11 +1695,24 @@ function renderBids() {
 // 作る（DATA.rsv）。表示だけ。取り消しのボタンはまだ置かない（入札するのはパソコンの拡張機能）
 const LS_RSVOPEN = "storeRsvOpen", LS_RSVCFOLD = "storeRsvCancelOpen", LS_RSVDFOLD = "storeRsvDoneOpen";
 function rsvWhen(s) { const e = endAt(s); if (e == null) return "終了 不明"; const d = new Date(e); return `${d.getMonth() + 1}/${d.getDate()} ${d.toTimeString().slice(0, 5)} 終了`; }
+// 予約の1件: パソコンの rsvRow と同じ中身（判定・商品名→ヤフオク・終了・eBay相場・現在・予約の上限（税込）・利益・テストの札・状態・sold／now）を、
+// 入札のカードと同じ形で（2026-12-04 オーナー「サトシの予約も同様です」）。相場・現在・利益は、その出品が今朝の候補にある時だけ。無ければ出さない
 function rsvCard(x) {
   const st = x.cancelled ? "取消済み" : x.status === "見送り" ? `見送り（${x.why || ""}）` : x.result || x.status || "予約中";
-  return `<div class="bid rsv${x.cancelled ? " did" : ""}" data-rsv="${esc(x.id)}"><div class="tt"><a href="${esc(toChrome("https://auctions.yahoo.co.jp/jp/auction/" + x.id))}" target="_blank" rel="noopener">${esc(x.title || x.id)}</a>`
+  const i = DATA && DATA.bids && Array.isArray(DATA.bids.items) ? DATA.bids.items.find((b) => String(b.id) === String(x.id)) : null;
+  const url = toChrome("https://auctions.yahoo.co.jp/jp/auction/" + x.id);
+  const L = (() => { const q = queryFor(x.title || (i && i.title) || ""); return q ? linksWithCat(q, ebayCatOf(q)) : null; })();
+  const mk = i && i.mark ? `<span class="rsvmk${i.mark === "◎" ? " g" : ""}">${esc(i.mark)}</span>` : "";
+  const sell = i && i.usd > 0 ? `・販売 $${Math.round(i.usd - ((DATA && DATA.cfg.deductionUsd) || 0)).toLocaleString("en-US")}（送料別）` : "";
+  const cur = i && i.price ? `・現在 ${yen(i.price)}・入札${i.bids ?? "-"}` : "";
+  const pf = i && i.price && i.profit != null ? `今の価格で利益 ${signYen(i.profit)}` : "";
+  return `<div class="bid rsv${x.cancelled ? " did" : ""}" data-rsv="${esc(x.id)}"><div class="tt">${mk}<a href="${esc(url)}" target="_blank" rel="noopener">${esc(x.title || x.id)}</a>`
     + `${x.test ? '<span class="tag rsvtest">テスト</span>' : ""}</div>`
-    + `<div class="s">${rsvWhen(x.end)}${+x.max > 0 ? `・上限 ${yen(+x.max)}` : ""}・<b class="rsvst">${esc(st)}</b>${x.why && x.status !== "見送り" && !x.cancelled ? `（${esc(x.why)}）` : ""}${+x.amount > 0 ? `・入れた額 ${yen(+x.amount)}` : ""}</div></div>`;
+    + `<div class="s">${rsvWhen(x.end)}${cur}${sell}</div>`
+    + (+x.max > 0 ? `<div class="max rsvmax"><strong>上限 ${yen(+x.max)}</strong><span class="s">${["予約の上限（税込）", pf].filter(Boolean).join("・")}</span></div>` : "")
+    + `<div class="s">状態 <b class="rsvst">${esc(st)}</b>${x.why && x.status !== "見送り" && !x.cancelled ? `（${esc(x.why)}）` : ""}${+x.amount > 0 ? `・入れた額 ${yen(+x.amount)}` : ""}</div>`
+    + (L ? `<div class="links rsvlinks"><a class="mini" href="${esc(url)}" target="_blank" rel="noopener">ヤフオク</a><a class="mini" href="${esc(L.sold)}" target="_blank" rel="noopener">Sold</a><a class="mini" href="${esc(L.now)}" target="_blank" rel="noopener">Now</a></div>` : "")
+    + `</div>`;
 }
 function rsvHead(live, now) {   // パソコンの headline と同じ言葉（入っている予約で書く。0件の時だけ「予約なし」）
   if (!live.length) return "予約なし";
@@ -1671,7 +1728,7 @@ function rsvFold(now) {
   const inner = (cancel.length ? `<button class="seenfold rsvsub" type="button" data-rsvfold="c" aria-expanded="${cOpen}">取消済み ${cancel.length}件<span>${cOpen ? "たたむ ▴" : "開く ▾"}</span></button>` + (cOpen ? cancel.map(rsvCard).join("") : "") : "")
     + (live.length ? live.map(rsvCard).join("") : `<div class="empty rsvempty">入っている予約はありません</div>`)
     + (past.length ? `<button class="seenfold rsvsub" type="button" data-rsvfold="d" aria-expanded="${dOpen}">これまでの結果 ${past.length}件<span>${dOpen ? "たたむ ▴" : "開く ▾"}</span></button>` + (dOpen ? past.slice().reverse().map(rsvCard).join("") : "") : "");
-  return `<button class="seenfold rsvfold" type="button" data-rsvfold="1" aria-expanded="${open}">サトシの予約・${esc(rsvHead(live, now))}<span>${open ? "たたむ ▴" : "開く ▾"}</span></button>` + (open ? `<div class="rsvbox">${inner}</div>` : "");
+  return `<button class="seenfold rsvfold" type="button" data-rsvfold="1" aria-expanded="${open}"><b>サトシの予約</b><small>${esc(rsvHead(live, now))}</small><span>${open ? "たたむ ▴" : "開く ▾"}</span></button>` + (open ? `<div class="rsvbox">${inner}</div>` : "");
 }
 // 今の候補に無い予約: 終了から1日以内（終了が読めない物は予約した時から8日）。記録は消さない（パソコンの bidOthers と同じ幅）
 function doneOthers(done, info, liveIds, now) {
@@ -1735,8 +1792,6 @@ $("bidBar").onclick = (e) => {
   }
   lsSet(LS_BIDBAR, null); renderBids();
 };
-$("bidChips").onclick = (e) => { const f = e.target.dataset.f; if (!f) return; bidFilter = f; lsSet(LS_BIDF, f); renderBids(); };
-$("bidInfo").onclick = (e) => { if (!e.target.dataset.sort) return; bidSort = bidSort === "end" ? "rank" : "end"; lsSet(LS_BIDSORT, bidSort); renderBids(); };
 // 入札タブの［調べる］から来た出品の予約額: Sold も状態も入れていなければ Mac の上限額そのまま（同じ式を2か所に持たない）、入れたら出し直した額
 function ctxMax(name, c) {
   if (!bidCtx || name !== bidCtx.title) return 0;
@@ -1757,6 +1812,7 @@ $("bidList").onclick = (e) => {
   }
   const rf = e.target.closest("[data-rsvfold]");
   if (rf) { const k = { 1: LS_RSVOPEN, c: LS_RSVCFOLD, d: LS_RSVDFOLD }[rf.dataset.rsvfold]; lsSet(k, !lsGet(k, false)); renderBids(); return; }
+  if (e.target.closest("[data-recfold]")) { lsSet(LS_BIDREC, !lsGet(LS_BIDREC, true)); renderBids(); return; }
   if (e.target.closest("[data-instfold]")) { lsSet(LS_BIDINST, !lsGet(LS_BIDINST, true)); renderBids(); return; }
   if (e.target.closest("[data-midfold]")) { lsSet(LS_BIDMID, !lsGet(LS_BIDMID, true)); renderBids(); return; }
   const gf = e.target.closest("[data-grpfold]");

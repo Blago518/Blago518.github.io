@@ -370,6 +370,7 @@ function makeCore(DATA) {
     }
     const f67 = (ts) => formatOf(ts).split(",").includes("67");
     if ((isPentax(qt) || isPentax(rt)) && f67(qt) && f67(rt) && !!pentax67Line(qt) !== !!pentax67Line(rt)) out = "soft";
+    if ((takumarLine(qt) === "smc" && smcOnly(rt)) || (takumarLine(rt) === "smc" && smcOnly(qt))) out = "soft";  // SMC Takumar と「SMC」だけの記録（appraise。2026-12-04）
     const lei = (ts) => ts.has("leica") || ts.has("leitz");
     if (lei(qt) && lei(rt)) {
       const lq = leicaMountOf(qt), lr = leicaMountOf(rt);
@@ -492,6 +493,7 @@ function makeCore(DATA) {
       }
       for (const [pat, word] of Object.entries(C.thirdNames || {})) if (new RegExp(pat, "i").test(nf)) out.add(word);  // Python の THIRD_NAMES と同じ
     }
+    if (has(out, (t) => t.startsWith("pentax-"))) out.add("pentax");  // つないだ PENTAX-A・PENTAX-M にもメーカーの語（appraise._tokens。2026-12-04）
     return out;
   }
   // ボディの型違い（appraise.BODY_TYPES・body_type_conflict と同じ。表は consts.bodyTypes。2026-12-03）
@@ -825,6 +827,7 @@ function makeCore(DATA) {
   const LINK_TAIL_WORDS = new Set(["vr", "ii", "iii", "iv", "ed", "wr", "lm", "pro", "asph", "asph.", "apo", "stm", "is", "os", "vc", "do", "dn", "di", "dg",
     "art", "contemporary", "sports", "macro", "micro", "limited", "gm", "oss"]);
   const LINK_STAR = /(?<![A-Za-z])((?:PENTAX-)?(?:DA|FA))\s?[*★☆](?![A-Za-z])/gi, LINK_T_STAR = /(?<![A-Za-z0-9\-])T\s?[*★☆]/;
+  const LINK_HB_C = /(?<![A-Za-z0-9\-/.])C(?![A-Za-z0-9\-/*.])/, LINK_HB_VERS = ["CF", "CFi", "CFE", "CB", "FE"];   // appraise.LINK_HB_C_RE と同じ
   const LINK_Z_S = /NIKKOR\s+Z\s+\d+(?:\.\d+)?(?:-\d+)?\s*mm\s+[fF]\s*\/?\s*\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\s+S(?![A-Za-z0-9\-])/i;
   const LINK_FIXED_SKIP = new Set(["carl", "zeiss", "vario"]);
   // 頭の 数字5桁＋英字3字 の管理番号・「◯ショット」・Tamron の G2（appraise の LINK_HEAD_CODE3_RE・LINK_SHOT_RE・LINK_G2_RE と同じ。2026-12-03）
@@ -854,6 +857,12 @@ function makeCore(DATA) {
     for (const m of String(prepped).matchAll(LINK_STAR)) ws = ws.map((w) => (w.toLowerCase() === m[1].toLowerCase() ? w + "*" : w));
     if (LINK_T_STAR.test(prepped)) ws = ws.filter((w) => w !== "T");
     if (ws.length && ws[0] === "Carl" && !ws.some((w) => w.toLowerCase() === "zeiss")) ws.splice(1, 0, "Zeiss");
+    ws = ws.filter((w, i) => !(i && w === "Carl" && (i + 1 >= ws.length || ws[i + 1].toLowerCase() !== "zeiss")));   // 真ん中に残った Carl（2026-12-04）
+    { const lw = new Set(ws.map((w) => w.toLowerCase()));
+      if (lw.has("hasselblad") && ws.some((w) => /^\d+(?:-\d+)?mm$/i.test(w)) && LINK_HB_C.test(prepped) && !LINK_HB_VERS.some((v) => lw.has(v.toLowerCase()))) {
+        ws.splice(negAt(), 0, "C");
+        for (const v of LINK_HB_VERS) if (!ws.includes("-" + v)) ws.push("-" + v);
+      } }
     if (LINK_Z_S.test(prepped) && !ws.includes("S")) ws.splice(negAt(), 0, "S");
     if (LINK_TAMRON.test(prepped) && LINK_G2.test(prepped) && !ws.includes("G2")) ws.splice(negAt(), 0, "G2");
     return ws.join(" ");
