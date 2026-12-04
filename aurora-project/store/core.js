@@ -482,6 +482,7 @@ function makeCore(DATA) {
         const skip = (C.thirdKanaSkip || {})[word];
         if (String(s).includes(kana) && !(skip && new RegExp(skip, "i").test(String(s)))) out.add(word);
       }
+      for (const [pat, word] of Object.entries(C.thirdNames || {})) if (new RegExp(pat, "i").test(nf)) out.add(word);  // Python の THIRD_NAMES と同じ
     }
     return out;
   }
@@ -692,6 +693,15 @@ function makeCore(DATA) {
     }
     return best ? notInQuery(best[1].slice(0, C.familyLimit || 5), ebaySearchQuery(fq, "")) : [];
   }
+  // マウント違いを外す語（appraise.mount_excludes と同じ。表は Python の MOUNT_EXCLUDES を consts.mountExcludes で受け取る。2026-12-04）。レンズだけ・最初に当たった行
+  function mountExcludes(qt) {
+    if (![...qt].some((t) => t.endsWith("mm") || /^\d{1,2}(?:\.\d+)?cm$/.test(t))) return [];
+    for (const [brands, anyof, keep, words] of (C.mountExcludes || [])) {
+      if (!brands.some((b) => qt.has(b)) || !anyof.some((a) => qt.has(a)) || keep.some((k) => qt.has(k))) continue;
+      return words.slice();
+    }
+    return [];
+  }
   // link はリンクに実際に使う検索語（queryForTitle）。渡すと、型違い辞書はその語で引き、リンクにある語と同じ外す語は付けない（appraise.sibling_excludes と同じ）
   function siblingExcludes(query, refs, limit = 3, link = "") {
     const out = siblingExcludesBase(query, refs, limit, link);
@@ -717,7 +727,9 @@ function makeCore(DATA) {
     }
     const res = notInQuery([...new Set(out)].slice(0, limit).map((w) => "-" + w).concat(nikonSeriesExcludes(qt)), query);
     const have = new Set(res.map((w) => w.toLowerCase()));
-    return res.concat(fam.filter((w) => !have.has(w.toLowerCase())));
+    const base = res.concat(fam.filter((w) => !have.has(w.toLowerCase())));
+    const have2 = new Set(base.map((w) => w.toLowerCase()));   // マウント違い（2026-12-04）は一番後ろ
+    return base.concat(notInQuery(mountExcludes(qt), query).filter((w) => !have2.has(w.toLowerCase())));
   }
   // eBay の検索語は機種の語だけ（build_store.model_query と同じ。決まりの正規表現は C.modelQuery で Python から渡す）
   const MQ = C.modelQuery ? {
@@ -781,13 +793,25 @@ function makeCore(DATA) {
   // Sold・Now のリンクの検索語だけの下ごしらえ（appraise.link_prep・link_query と同じ。2026-12-03。照合に使う titleToQuery は変えない）:
   // 頭の管理番号（g268）・万台・LENS・MF・色の語を外し、数字1文字の型（EOS 7）を補う
   const LINK_HEAD_CODE = /^\s*([A-Za-z]{1,2}\d{2,5})\s+(\S+)/, LINK_HEAD_BODY = /^(?:D\d{2,4}|F\d{2,3}|[EKX]\d{2,3}|[AS]\d{3,4}|[MZ]\d{2}|N(?:50|55|60|65|70|75|80|90|2000|4004|6006|8008))$/;
+  // 2026-12-04 その日の予約リストの残り（appraise.LINK_HEAD_SYMNUM_RE ほかと同じ。リンクだけ）
+  const LINK_HEAD_SYMNUM = /^\s*[◆◇■□●○※]\s*\d{2,5}(?=[\s【★☆])/, LINK_HEAD_HYPHEN = /^\s*[A-Za-z]{1,2}\d{2,5}-\d{1,3}(?=[\s★☆【])/;
+  const LINK_MODELISH = /(?<![A-Za-z0-9])(?!(?:II|III|IV|VI|VII)(?![A-Za-z]))[A-Z]{2,5}(?![A-Za-z0-9])/;
+  const LINK_BODY_BRANDS = { D: "nikon pentax", F: "nikon", N: "nikon", E: "olympus", K: "pentax", X: "fujifilm minolta", A: "sony minolta", S: "sony minolta", M: "minolta nikon", Z: "nikon" };
+  const LINK_DATE = /\.?(?<![A-Za-z])(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.\d{2,4}/gi;
+  const LINK_MOUNT_JA = /(?<![A-Za-z])(?:[EF]\s*マウント|E[\s-]?mount)(?![A-Za-z])/gi;
+  const LINK_ACC_CODE = /(?<![A-Za-z0-9\-])(?:VG|BG|MB|EW|ET|ES|HB|ALC|NP|LP|EN|BLN|DMW)-[A-Za-z0-9]+(?![A-Za-z0-9\-])/g;
+  const LINK_EOS_FOR = /(?<![A-Za-z])EOS\s*用/g, LINK_FOCAL = /\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?\s*mm/i;
+  const LINK_FILTER = /(?<![\d.\-])(?:3[7-9]|[4-9]\d|10[05])\s*mm(?!\s*[-\d])/gi;
+  // 括弧の中の管理番号・会社の正式名と所在地（appraise.LINK_BRACKET_CODE_RE・LINK_MAKER_WORDS_RE と同じ）
+  const LINK_BRACKET_CODE = /[【\[]\s*([A-Za-z]{0,3}\d{3,}[A-Za-z0-9]*(?:[-_][A-Za-z0-9]{1,4})+|[A-Za-z]{1,3}\d{4,}[A-Za-z]{0,3})\s*[】\]]/g;
+  const LINK_MAKER_WORDS = /(?<![A-Za-z])(?:ERNST|GMBH|WETZLAR|GERMANY|MADE\s+IN\s+(?:JAPAN|GERMANY)|JAPAN)(?![A-Za-z])/gi, LINK_LEITZ = /(?<![A-Za-z])LEITZ(?![A-Za-z])/gi;
   const LINK_SERIAL = /\d+(?:\.\d+)?\s*万\s*(?:番\s*)?台(?:代)?/g, LINK_WORD = /(?<![A-Za-z0-9\-])(?<!6 )(?:LENS|MF)(?![A-Za-z0-9\-])/gi;
   const LINK_COLOR = /(?<![A-Za-z0-9\-])(?:black|silver)(?![A-Za-z0-9\-])(?!\s*(?:paint|chrome))|(?:ブラック|シルバー)(?!\s*(?:ペイント|クローム))/gi;
   const LINK_ONE_DIGIT = /(?<![A-Za-z0-9\-])(EOS|Kiss|Mamiya|Canon|Nikon|Z|[DVC]-LUX|マミヤ|キヤノン|キャノン|ニコン)\s+([1-9])(?![A-Za-z0-9.\-\/+:×]|\s*(?:円|個|台|本|点|枚|回|年|月|日|号|番|速|段|倍|つ|コ(?!ン)|ヶ|か|セット))/gi;   // Nikon Z 5・Leica D-LUX 4 も（2026-12-03 続き）
   const LINK_ONE_DIGIT_JA = { "マミヤ": "mamiya", "キヤノン": "canon", "キャノン": "canon", "ニコン": "nikon" };
   // リンクの語の続きの直し（appraise の LINK_HEAD_NUM_RE〜link_extra と同じ。2026-12-03。どれもリンクだけ）
   const LINK_HEAD_NUM = /^\s*\d{1,4}\)\s*/, LINK_HEAD_CODE2 = /^\s*([A-Za-z]{1,2}\d{3,5}[*_][A-Za-z0-9*_]*|\d{2,4}[A-Za-z]{2,6}\d{2,4})\s+/;
-  const LINK_USM = /(?<![A-Za-z])USM(?![A-Za-z])/i, LINK_ULTRASONIC = /(?<![A-Za-z])ULTRASONIC(?![A-Za-z])/gi, LINK_DI = /(?<=\d)(?=Di(?![A-Za-z]))/g;
+  const LINK_USM = /(?<![A-Za-z])USM(?![A-Za-z])/i, LINK_ULTRASONIC = /(?<![A-Za-z])(?:ULTRA|TRA)SONIC(?![A-Za-z])/gi, LINK_DI = /(?<=\d)(?=Di(?![A-Za-z]))/g;
   const LINK_AF_LENS = /(?<![A-Za-z0-9\-])AF(?=\s*レンズ)/g, LINK_DUP_SPEC = /(?<![A-Za-z0-9.\-])\d{2,3}(?:-\d{2,3})?\s*\/\s*1\s*:\s*\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?/g;
   const LINK_ZOOM_LENS = /(?<![A-Za-z0-9\-])ZOOM\s+(?=LENS(?![A-Za-z0-9\-]))/gi, LINK_LEICA = /leica|leitz|ライカ|ライツ/i;
   const LINK_TAIL_WORDS = new Set(["vr", "ii", "iii", "iv", "ed", "wr", "lm", "pro", "asph", "asph.", "apo", "stm", "is", "os", "vc", "do", "dn", "di", "dg",
@@ -832,8 +856,21 @@ function makeCore(DATA) {
     if (m) {   // すぐ後ろがメーカー名で、その後ろに数字のある語がある時だけ
       const code = m[1], nxt = m[2], rest = t.slice(m[0].length);
       const isBrand = !!C.brandsEn[nxt.toLowerCase().replace(/^[.\-]+|[.\-]+$/g, "")] || C.brandsJa.some(([ja]) => nxt.startsWith(ja));
-      if (isBrand && /\d/.test(rest) && !KNOWN_MODELS.has(code.toLowerCase()) && (/^[a-z]/.test(code) || !LINK_HEAD_BODY.test(code))) t = t.slice(m[0].length - nxt.length);
+      const nb = nxt.toLowerCase().replace(/^[.\-]+|[.\-]+$/g, "");
+      const bodyOk = LINK_HEAD_BODY.test(code) && ((LINK_BODY_BRANDS[code[0].toUpperCase()] || "").split(" ").includes(nb) || !isBrand || !C.brandsEn[nb]);
+      if (isBrand && (/\d/.test(rest) || LINK_MODELISH.test(rest)) && !KNOWN_MODELS.has(code.toLowerCase()) && (/^[a-z]/.test(code) || !bodyOk)) t = t.slice(m[0].length - nxt.length);
     }
+    if (hasBrand(t)) t = t.replace(LINK_HEAD_SYMNUM, "").replace(LINK_HEAD_HYPHEN, "");
+    t = t.replace(LINK_DATE, " ").replace(LINK_MOUNT_JA, " ").replace(LINK_ACC_CODE, " ");
+    if (/\d\s*mm/i.test(t)) {
+      t = t.replace(LINK_EOS_FOR, " ");
+      const f = t.match(LINK_FOCAL);
+      if (f) { const end = f.index + f[0].length; t = t.slice(0, end) + t.slice(end).replace(LINK_FILTER, " "); }
+    }
+    t = t.replace(LINK_BRACKET_CODE, (all, code) => KNOWN_MODELS.has(code.toLowerCase().replace(/[^a-z0-9]/g, "")) ? all : " ");
+    t = t.replace(LINK_MAKER_WORDS, " ");
+    if (/(?<![A-Za-z])LEICA(?![A-Za-z])|ライカ/i.test(t)) t = t.replace(LINK_LEITZ, " ");
+    t = t.trim();
     t = t.replace(LINK_HEAD_NUM, "");
     const m2 = t.match(LINK_HEAD_CODE2);
     if (m2 && !KNOWN_MODELS.has(m2[1].toLowerCase().replace(/[^a-z0-9]/g, "")) && hasBrand(t.slice(m2[0].length)) && /\d/.test(t.slice(m2[0].length))) t = t.slice(m2[0].length);
