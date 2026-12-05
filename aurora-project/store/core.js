@@ -554,6 +554,9 @@ function makeCore(DATA) {
       const vs = Object.keys(g.vars);
       if (g.soft_one && g.ctx.some((c) => qt.has(c) || rt.has(c)) && !vs.some((v) => qt.has(v)) && vs.some((v) => rt.has(v))) out = "soft";
     }
+    // Nikon AF 28mm F2.8 の New と D: 出品にどちらも無ければ型違いの記録（appraise.body_type_conflict と同じ。2026-12-05）
+    if ((qt.has("nikon") || qt.has("nikkor")) && (qt.has("af") || rt.has("af")) && !qt.has("new") && !qt.has("d") && (rt.has("new") || rt.has("d"))
+        && NIKON_NEW_NOT_D.some((sp) => sp.every((w) => qt.has(w) && rt.has(w)))) out = "soft";
     const lg = lensGenConflict(qt, rt);
     if (lg === "hard") return "hard";
     return lg || out;
