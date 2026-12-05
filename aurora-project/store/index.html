@@ -1768,7 +1768,7 @@ function startSnipe(i, maxBid) {
 // 見送りの理由（2026-12-03 オーナー「これは見送った理由があります。傷がつきすぎているとか、カビが多いとか、金額で避けたのか、状態で避けたのか、
 // ボタンを作ります？」）: ［確認済み］のカードだけ、題名のすぐ下に小さな札を5つ。押すと色が付き、もう一度で外れる。押さなくてもよい。
 // 押すたびに「共有_店舗」へ 種類＝見送りの理由・メモ「理由 傷・カビ」の行を送る（Mac が「Mac_見送り」の最後の列へ）。表示と記録だけ
-const WHY_KEYS = ["傷", "カビ", "動作", "金額", "他"], LS_BIDWHY = "storeBidWhy";
+const WHY_KEYS = ["外観", "カビ・曇り", "動作", "金額", "保留"], LS_BIDWHY = "storeBidWhy";   // 2026-12-05 パソコンの鑑定画面と同じ5つ
 function whyRow(id) {
   const on = lsGet(LS_BIDWHY, {})[id] || [];
   return `<div class="whys">${WHY_KEYS.map((k) => `<button class="why${on.includes(k) ? " on" : ""}" type="button" data-why="${esc(id)}" data-k="${k}" aria-pressed="${on.includes(k)}">${k}</button>`).join("")}</div>`;
