@@ -797,6 +797,33 @@ function makeCore(DATA) {
     }
     return false;
   }
+  // おすすめの入札の［全部｜カメラ｜レンズ］の切り替え（2026-12-05 オーナー「カメラかレンズかで絞り込めるとより使いやすい」）。表示だけ.
+  // 分け方は店舗アプリのおすすめ（build_store.model_words のレンズの判定・レンズ固定のカメラ）と同じ線: 焦点距離＋F値・ズームの幅・SEL の型番が
+  // あって、その前にボディの型番が無く、レンズ固定のカメラでもない → レンズ。付属品・アダプター → その他（［全部］だけに出す）
+  // 2026-12-05 サトシの数え直し（今朝の予約リストの実物78本で5本が違う枠）: 「カメラレンズ」「一眼カメラ用」「EOS用」「一眼レフ用交換レンズ」の中の
+  // カメラ・一眼レフはカメラの印にしない（「◯◯用」「カメラレンズ」「交換レンズ」を外してから見る）。数字の無いボディの型（XD・FE）は、
+  // レンズの印が何も無ければカメラ。レンズの印とカメラの印が両方あって決めきれない物は any＝［カメラ］にも［レンズ］にも出す（消えるのが一番まずい）
+  const REC_CAMERA_JA = /カメラ|ボディ|ボデー|ミラーレス|コンパクト|二眼|レンジファインダー|\bbody\b|\bcamera\b/i;
+  const REC_KIT_JA = /レンズ付|レンズキット|キット|\bkit\b|[+＋]|セット|\bw\//i;
+  const REC_LENS_JA = /レンズ|\blens\b|単焦点|ズーム|マクロ/i;
+  const REC_FOR_JA = /カメラレンズ|交換レンズ|\S*用/g;
+  function recKind(title) {
+    const t = String(title || "").normalize("NFKC");
+    const flags = detectFlags(t);
+    if (flags.includes("付属品のみ?") || flags.includes("アダプター等")) return "other";
+    const t0 = t.replace(REC_FOR_JA, " ");
+    if (!MQ) return REC_CAMERA_JA.test(t0) ? "camera" : REC_LENS_JA.test(t0) ? "lens" : "camera";
+    const q = titleToQuery(t, 20);
+    if (MQ.fixedLens && (MQ.fixedLens.test(q) || MQ.fixedLens.test(t))) return "camera";   // レンズ固定のカメラ（mju・T2・GR1 など）
+    // 焦点距離がある（35mm は判と区別できないので除く。build_store.LENS_MM_RE と同じ）・F値を書かない「New FD 50mm 1.4」もレンズの印
+    const mm = /(?<![\d.])(?!35\s?mm)\d{1,4}(?:\.\d)?\s?mm\b|(?<![\d.])\d{1,2}(?:\.\d)?\s?cm\b/i;
+    const body = bodyBeforeMmQ(q) || MQ.fixed.test(t) || REC_KIT_JA.test(t);   // ボディの型番が前にある・ボディ名・組
+    const cam = body || REC_CAMERA_JA.test(t0);
+    const lens = MQ.lensLike.test(q) || MQ.lensLike.test(t) || mm.test(t) || MQ.family.test(t) || REC_LENS_JA.test(t0);
+    if (lens && !cam) return "lens";
+    if (!lens) return "camera";
+    return body || /ボディ|ボデー|\bbody\b/i.test(t0) ? "camera" : "any";
+  }
   function modelWordsQ(ws) {
     if (!ws.length) return ws;
     const t = ws.join(" ");
