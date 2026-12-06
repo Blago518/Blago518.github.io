@@ -860,6 +860,7 @@ function makeCore(DATA) {
   const LINK_HEAD_SYMNUM = /^\s*[◆◇■□●○※]\s*\d{2,5}(?=[\s【★☆])/, LINK_HEAD_HYPHEN = /^\s*[A-Za-z]{1,2}\d{2,5}-\d{1,3}(?=[\s★☆【])/;
   const LINK_MODELISH = /(?<![A-Za-z0-9])(?!(?:II|III|IV|VI|VII)(?![A-Za-z]))[A-Z]{2,5}(?![A-Za-z0-9])/;
   const LINK_BODY_BRANDS = { D: "nikon pentax", F: "nikon", N: "nikon", E: "olympus", K: "pentax", X: "fujifilm minolta", A: "sony minolta", S: "sony minolta", M: "minolta", Z: "nikon" };  // appraise.LINK_BODY_BRANDS と同じ（2026-12-04 M から nikon を外した）
+  const LINK_MASKED_SERIAL = /(?<![A-Za-z])No\.?\s*\d+[x×X*＊]{2,}(?![A-Za-z0-9])/gi;   // 伏せた製造番号 No.720xxxx（appraise.LINK_MASKED_SERIAL_RE と同じ）
   const LINK_DATE = /\.?(?<![A-Za-z])(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.\d{2,4}/gi;
   const LINK_MOUNT_JA = /(?<![A-Za-z])(?:[EF]\s*マウント|E[\s-]?mount)(?![A-Za-z])/gi;
   const LINK_ACC_CODE = /(?<![A-Za-z0-9\-])(?:VG|BG|MB|EW|ET|ES|HB|ALC|NP|LP|EN|BLN|DMW)-[A-Za-z0-9]+(?![A-Za-z0-9\-])/g;
@@ -933,7 +934,7 @@ function makeCore(DATA) {
       if (isBrand && (/\d/.test(rest) || LINK_MODELISH.test(rest)) && !KNOWN_MODELS.has(code.toLowerCase()) && (/^[a-z]/.test(code) || !bodyOk)) t = t.slice(m[0].length - nxt.length);
     }
     if (hasBrand(t)) t = t.replace(LINK_HEAD_SYMNUM, "").replace(LINK_HEAD_HYPHEN, "");
-    t = t.replace(LINK_DATE, " ").replace(LINK_MOUNT_JA, " ").replace(LINK_ACC_CODE, " ");
+    t = t.replace(LINK_DATE, " ").replace(LINK_MASKED_SERIAL, " ").replace(LINK_MOUNT_JA, " ").replace(LINK_ACC_CODE, " ");
     if (/\d\s*mm/i.test(t)) {
       t = t.replace(LINK_EOS_FOR, " ");
       const f = t.match(LINK_FOCAL);
