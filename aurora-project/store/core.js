@@ -824,6 +824,51 @@ function makeCore(DATA) {
     if (!lens) return "camera";
     return body || /ボディ|ボデー|\bbody\b/i.test(t0) ? "camera" : "any";
   }
+  // おすすめの入札の［全部｜Film｜Digital｜MF｜AF］（2026-12-06 オーナー「レンズはMFとAFで分けて、カメラはFilmとDigitalで分けて。
+  // AFは機能不全の出品が多いため、急いでいるときは入札を避けたい」）。表示だけ.
+  // 分け方は店舗アプリのおすすめの枠（build_store.rec_cat・mf_unsure）と同じ線（正規表現は DATA.consts.recCat の1か所）。1件ずつの商品名で決め、
+  // 決めきれない物は消さずに両方の枠へ（MF か AF か決まらないレンズは MF にも AF にも、Film か Digital か決まらないカメラは両方に。
+  // カメラかレンズか決まらない any は4つ全部）。いちばんまずいのは AF のレンズが MF の枠に紛れることなので、MF と決めるのは MF の手がかりがある時か、
+  // AF を出していないメーカーの時だけ。付属品は［全部］だけ
+  const REC_CAT_RE = {};
+  const recRe = (k) => REC_CAT_RE[k] || (REC_CAT_RE[k] = new RegExp(((DATA.consts || {}).recCat || {})[k] || "(?!)", "i"));
+  const REC_FILM_JA = /フィルム|\bfilm\b|銀塩|ハーフ(?:サイズ)?|二眼|中判|蛇腹|レンジファインダー|\b8\s?mm\b|シネ|super\s?8/i;
+  const REC_MF_JA = /マニュアルフォーカス|タクマー|ロッコール|オールドレンズ|pentax-[mak]\b|smc\s?[mak]\s|EL-?NIKKOR|引き?伸ばし|\bM42\b|\bnon[-\s]?ai\b|\bai[-\s]?s?\b|ニューFD|\bFD\b/i;
+  const REC_AF_JA = /オートフォーカス|\bAF\b|\bAF-[SPD]\b/i;
+  const REC_AF_MAKER = /nikon|ニコン|canon|キヤノン|キャノン|sony|ソニー|minolta|ミノルタ|fuji|フジ|富士|panasonic|パナソニック|lumix|sigma|シグマ|tamron|タムロン|tokina|トキナー|pentax|ペンタックス|olympus|オリンパス|samyang|サムヤン|viltrox/i;
+  function recLensCat(t) {
+    const afStrong = recRe("afStrong").test(t) || REC_AF_JA.test(t) || /\bSEL\s?\d/i.test(t)
+      || (/^\s*(?:tamron|sigma|tokina|タムロン|シグマ|トキナー)/i.test(t) && /(?<![\d.])(?:1\d|[5-9])-\d{2,3}\s?mm/i.test(t));
+    const mfWord = /\bMF\b|manual\s*focus|マニュアル/i.test(t);
+    const rf = recRe("rfMf").test(t);
+    const af = afStrong && !mfWord && !rf;
+    const mf = ((recRe("mf").test(t) || REC_MF_JA.test(t)) && !afStrong) || rf || mfWord || recRe("mfOld").test(t);
+    if (af && !mf) return ["af"];
+    if (mf && !af) return ["mf"];
+    if (af && mf) return ["mf", "af"];
+    return REC_AF_MAKER.test(t) ? ["mf", "af"] : ["mf"];   // 手がかりが無い: AF を出しているメーカーなら決めきれない（両方）
+  }
+  function recCamCat(t) {
+    if (recRe("filmBody").test(t)) return ["film"];   // Fujifilm の中判フィルム（GX680 は Panasonic の GX の型にも当たる。店舗アプリと同じくフィルム）
+    const dg = recRe("digital").test(t) || recRe("digitalPen").test(t) || /(?:nikon|ニコン)\s*1\s+[JVS][1-5]\b/i.test(t);   // 「ニコン 1 J5」（Nikon 1 の書き方の違い）
+    const t2 = t.replace(/富士フ[イィ]ルム/g, " ");   // メーカーの名前（富士フイルム）はフィルムの印にしない（X-T3 が Film にも出ていた）
+    const film = recRe("filmBody").test(t2) || recRe("cameraPhrase").test(t2) || REC_FILM_JA.test(t2);
+    if (dg && !film) return ["digital"];
+    if (film && !dg) return ["film"];
+    return dg ? ["film", "digital"] : ["film"];   // 店舗アプリと同じく、デジタルの手がかりが無ければフィルム
+  }
+  function recCat(title) {
+    // 管理番号（「#D487」「66T-11-4 Nikon …」「D1976 P Canon …」の頭の番号）は型の印にしない（CONTAX RTS が #D487 で Digital に、
+    // 「66T-11-4 Nikon NIKKOR 50mm F1.2 Ai カメラ レンズ」がカメラに出ていた。2026-12-06 今朝の予約リストの実物）。「カメラ レンズ」は「カメラレンズ」と同じ
+    const t = String(title || "").normalize("NFKC").replace(/[#＃]\S+/g, " ").replace(/^\s*(?![\d.]+(?:-[\d.]+)?\s?(?:mm|cm)\b)[A-Z0-9]{0,4}\d[-\w]*\s+(?=\S)/i, " ").replace(/カメラ\s+レンズ/g, "カメラレンズ");
+    const kind = recKind(t);
+    if (kind === "other") return [];
+    // カメラかレンズか決めきれない（any）物でも、「単焦点」「ズーム」「◯◯レンズ」と書いてあり、MF か AF かがはっきり決まるならレンズ
+    // （「EF 100mm F2.8 Macro USM … デジタル一眼レフカメラ 単焦点 マクロレンズ」「ハッセルブラッド 中判カメラ レンズ」がカメラの枠にも出ていた。
+    // 2026-12-06 サトシの依頼で今朝の予約リストの実物を数えた）
+    if (kind === "any" && /単焦点|ズーム|\S*レンズ(?!付|キット)|\blens\b/i.test(t.replace(/カメラレンズ|交換レンズ/g, "レンズ"))) { const lc = recLensCat(t); if (lc.length === 1) return lc; }
+    return [...(kind !== "lens" ? recCamCat(t) : []), ...(kind !== "camera" ? recLensCat(t) : [])];
+  }
   function modelWordsQ(ws) {
     if (!ws.length) return ws;
     const t = ws.join(" ");
