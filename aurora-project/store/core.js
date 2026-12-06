@@ -906,6 +906,7 @@ function makeCore(DATA) {
   const LINK_MODELISH = /(?<![A-Za-z0-9])(?!(?:II|III|IV|VI|VII)(?![A-Za-z]))[A-Z]{2,5}(?![A-Za-z0-9])/;
   const LINK_BODY_BRANDS = { D: "nikon pentax", F: "nikon", N: "nikon", E: "olympus", K: "pentax", X: "fujifilm minolta", A: "sony minolta", S: "sony minolta", M: "minolta", Z: "nikon" };  // appraise.LINK_BODY_BRANDS と同じ（2026-12-04 M から nikon を外した）
   const LINK_MASKED_SERIAL = /(?<![A-Za-z])No\.?\s*\d+[x×X*＊]{2,}(?![A-Za-z0-9])/gi;   // 伏せた製造番号 No.720xxxx（appraise.LINK_MASKED_SERIAL_RE と同じ）
+  const LINK_NCNR = /(?<![A-Za-z0-9])N\s*\/?\s*C\s*[\/・]?\s*N\s*\/?\s*R(?![A-Za-z0-9])|ノー\s*クレーム\s*・?\s*ノー\s*リターン|ノークレーム|ノーリターン/gi;   // NC NR・N/C N/R（appraise.LINK_NCNR_RE と同じ）
   const LINK_DATE = /\.?(?<![A-Za-z])(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.\d{2,4}/gi;
   const LINK_MOUNT_JA = /(?<![A-Za-z])(?:[EF]\s*マウント|E[\s-]?mount)(?![A-Za-z])/gi;
   const LINK_ACC_CODE = /(?<![A-Za-z0-9\-])(?:VG|BG|MB|EW|ET|ES|HB|ALC|NP|LP|EN|BLN|DMW)-[A-Za-z0-9]+(?![A-Za-z0-9\-])/g;
@@ -931,6 +932,9 @@ function makeCore(DATA) {
   const LINK_FIXED_SKIP = new Set(["carl", "zeiss", "vario"]);
   // 頭の 数字5桁＋英字3字 の管理番号・「◯ショット」・Tamron の G2（appraise の LINK_HEAD_CODE3_RE・LINK_SHOT_RE・LINK_G2_RE と同じ。2026-12-03）
   const LINK_HEAD_CODE3 = /^\s*(\d{5}[A-Za-z]{3})\s+/, LINK_SHOT = /(?<![A-Za-z0-9.\-])[\d,]+\s*ショット/g;
+  // 2026-12-06 管理番号の残り（appraise の LINK_SYM_CODE_RE・LINK_SIZE_RE・LINK_SLASH_CODE_RE・LINK_HEAD_CODE4_RE と同じ）
+  const LINK_SYM_CODE = /[◆◇●※]\s*(\d{2,6}|[A-Za-z]{2,3}\d{4,6})(?![A-Za-z0-9])/g, LINK_SIZE = /(?<![\d.])\d{2,3}\s*サイズ/g;
+  const LINK_SLASH_CODE = /(?<![A-Za-z0-9/\-])\d{1,3}-[A-Za-z0-9]{3,10}(?:\/[A-Za-z0-9]{1,4})+(?![A-Za-z0-9/])/g, LINK_SPEC_WORDS = /(?<![A-Za-z0-9\-])(?:Wi-?Fi|FULL\s*HD)(?![A-Za-z0-9\-])/gi, LINK_HEAD_CODE4 = /^\s*([A-Za-z]{1,2}\d{3,5})\s+[A-Za-z]\s+(\S+)/;
   const LINK_TAMRON = /tamron|タムロン/i, LINK_G2 = /(?<![A-Za-z0-9\-])G2(?![A-Za-z0-9\-])/;
   const hasBrand = (t) => C.brandsJa.some(([ja]) => t.includes(ja)) || (t.match(/[A-Za-z]+/g) || []).some((w) => !!C.brandsEn[w.toLowerCase()]);
   function linkTail(prepped) {   // 7語で切れたすぐ後ろに続く型の語（3語まで）
@@ -978,8 +982,14 @@ function makeCore(DATA) {
       const bodyOk = LINK_HEAD_BODY.test(code) && ((LINK_BODY_BRANDS[code[0].toUpperCase()] || "").split(" ").includes(nb) || !isBrand || !C.brandsEn[nb]);
       if (isBrand && (/\d/.test(rest) || LINK_MODELISH.test(rest)) && !KNOWN_MODELS.has(code.toLowerCase()) && (/^[a-z]/.test(code) || !bodyOk)) t = t.slice(m[0].length - nxt.length);
     }
+    const m4 = t.match(LINK_HEAD_CODE4);
+    if (m4) {   // 頭の「D1976 P Canon」（appraise と同じ）
+      const code = m4[1], nxt = m4[2].toLowerCase().replace(/^[.\-]+|[.\-]+$/g, "");
+      const own = LINK_HEAD_BODY.test(code) && (LINK_BODY_BRANDS[code[0].toUpperCase()] || "").split(" ").includes(nxt);
+      if ((C.brandsEn[nxt] || C.brandsJa.some(([ja]) => m4[2].startsWith(ja))) && !KNOWN_MODELS.has(code.toLowerCase()) && !own) t = t.slice(m4[0].length - m4[2].length);
+    }
     if (hasBrand(t)) t = t.replace(LINK_HEAD_SYMNUM, "").replace(LINK_HEAD_HYPHEN, "");
-    t = t.replace(LINK_DATE, " ").replace(LINK_MASKED_SERIAL, " ").replace(LINK_MOUNT_JA, " ").replace(LINK_ACC_CODE, " ");
+    t = t.replace(LINK_DATE, " ").replace(LINK_MASKED_SERIAL, " ").replace(LINK_NCNR, " ").replace(LINK_MOUNT_JA, " ").replace(LINK_ACC_CODE, " ");
     if (/\d\s*mm/i.test(t)) {
       t = t.replace(LINK_EOS_FOR, " ");
       const f = t.match(LINK_FOCAL);
@@ -995,6 +1005,8 @@ function makeCore(DATA) {
     const m3 = t.match(LINK_HEAD_CODE3);
     if (m3 && !KNOWN_MODELS.has(m3[1].toLowerCase()) && hasBrand(t.slice(m3[0].length)) && /\d/.test(t.slice(m3[0].length))) t = t.slice(m3[0].length);
     t = t.replace(LINK_SHOT, " ");
+    t = t.replace(LINK_SYM_CODE, (all, code) => KNOWN_MODELS.has(code.toLowerCase()) ? all : " ");
+    t = t.replace(LINK_SIZE, " ").replace(LINK_SLASH_CODE, " ").replace(LINK_SPEC_WORDS, " ");
     t = t.replace(LINK_ULTRASONIC, LINK_USM.test(t) ? " " : " USM ").replace(LINK_DI, " ").replace(LINK_AF_LENS, " ");
     if (/\d\s*mm/i.test(t)) t = t.replace(LINK_DUP_SPEC, " ");
     t = t.split("ブラックペイント").join(" Black Paint ").split("ブラッククローム").join(" Black Chrome ");
@@ -1232,7 +1244,7 @@ function makeCore(DATA) {
   }
   // シャッターの不良（appraise.SHUTTER_BAD_RE・shutter_bad と同じ。2026-12-01 オーナーが選択式で「両方とも下へ移す」）。
   // 評価99.5%未満とあわせて、◎○ のまま上の入札候補から外し、一番下のたたんだ枠に出す（判定・上限額は変えない）
-  const SHUTTER_BAD_RE = /シャッター(?:スピード|速度|幕|羽根?)?\s*(?:が|は|に|の|も)?\s*(?:動作|作動)?\s*(?:変化なし|変化しない|変化しません|変わらない|変わりません|切れない|切れません|切れず|下りない|下りません|降りない|降りません|おりない|おりません|不良|不調|故障|不動|粘り|粘る|ネバリ|不安定|効かない|効きません|動かない|動きません|開かない|開きません|閉じない|閉じません|破れ|穴)|シャッター(?:スピード|速度)?\s*[：:]\s*(?:不良|不調|NG|ＮＧ|×|不可|切れない|切れません|故障|不動)|(?:(?:一部|いくつか|数段|高速|低速|スロー)(?:の)?(?:シャッター)?(?:速度|スピード|側|域)|[0-9０-９\/／.]+\s*秒)\s*(?:が|は|のみ|だけ|も)?\s*(?:効かない|効きません|効いていない|効いていません|切れない|切れません|変化なし|変わらない|変わりません|不良|不調)|(?:低速|スロー)(?:シャッター|側|域)?[^。\n、]{0,12}(?:遅い|遅く|遅れ|粘り|粘る)/g;
+  const SHUTTER_BAD_RE = /シャッター(?:スピード|速度|幕|羽根?)?\s*(?:が|は|に|の|も)?\s*(?:動作|作動)?\s*(?:変化なし|変化しない|変化しません|変わらない|変わりません|切れない|切れません|切れず|下りない|下りません|降りない|降りません|おりない|おりません|不良|不調|故障|不動|粘り|粘る|ネバリ|不安定|効かない|効きません|動かない|動きません|開かない|開きません|閉じない|閉じません|破れ|穴)|シャッター(?:スピード|速度)?\s*[：:]\s*(?:不良|不調|NG|ＮＧ|×|不可|切れない|切れません|故障|不動)|(?:(?:一部|いくつか|数段|高速|低速|スロー)(?:の)?(?:シャッター)?(?:速度|スピード|側|域)?|[0-9０-９\/／.]+\s*秒(?:以下|以上|より(?:遅い|低速))?|(?<![A-Za-z0-9])B\s*(?:[（(]\s*バルブ\s*[)）])?|バルブ)\s*(?:が|は|のみ|だけ|も|で)?\s*(?:効かない|効きません|効いていない|効いていません|切れない|切れません|変化なし|変わらない|変わりません|不良|不調|不安定|粘り|粘る|ネバリ)|(?:低速|スロー)(?:シャッター|側|域)?[^。\n、]{0,12}(?:遅い|遅く|遅れ|粘り|粘る)|ガバナー?\s*(?:が|は|に)?\s*(?:不良|不調|故障|粘り|固着)|(?:シャッター)?(?:速度|スピード)\s*(?:に)?\s*ムラ/g;
   const SHUTTER_NEG_RE = /^\s*(?:等|など|の症状)?\s*(?:は|が|も)?\s*(?:なし|無し|ナシ|ない|無い|ありません|有りません|ございません|見られません|見当たりません|なく|無く)|^\s*[：:]\s*(?:なし|無し|無|ない|-|ー|×)/;
   const SHUTTER_COND_RE = /^[^。\n]{0,4}?(?:の場合|場合|時は|ときは|があれば|でしたら|品の?(?:返品|返金|保証)|は(?:返品|返金|保証|対象))/;
   function shutterBad(text) {

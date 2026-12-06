@@ -148,6 +148,7 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
 #bid .tag{background:var(--y-bg2);color:var(--y-x);border:1px solid var(--y-x)}
 #bid .tag.pick,#bid .tag.rsvtest{background:var(--y-pill);color:var(--y-pillink);border:0}
 #bid .tag.ok,#bid .tag.trust,#bid .tag.done{background:var(--y-ok);color:var(--y-okink);border:0}
+#bid .sk{display:inline-block;font-size:11px;font-weight:800;border-radius:4px;padding:0 5px;margin-right:4px;line-height:16px;border:1px solid var(--y-line);vertical-align:1px}#bid .sk.st{background:var(--y-pill);color:var(--y-pillink);border-color:var(--y-pill)}#bid .sk.pv{color:var(--y-ink)}
 #bid .tag.tent{background:var(--y-soon);color:var(--y-title);border:1px solid var(--y-line)}
 #bid .tag.skip,#bid .tag.same{background:var(--y-bg2);color:var(--y-sub);border:0}
 #bid .bid.pk{background:var(--y-hi);border-left-color:var(--y-bar)}#bid .bid.pkno{border-left-color:var(--y-line)}
@@ -266,8 +267,8 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
     <h2>種類</h2>
     <div class="chips" id="kindChips">
       <button class="chip" data-kind="mf" aria-pressed="true">MF</button>
-      <button class="chip" data-kind="af" aria-pressed="false">AF</button>
       <button class="chip" data-kind="film" aria-pressed="false">Film</button>
+      <button class="chip" data-kind="af" aria-pressed="false">AF</button>
       <button class="chip" data-kind="digital" aria-pressed="false">Digital</button>
     </div>
     <h2 class="mt">メーカー</h2>
@@ -1228,7 +1229,8 @@ $("apiKey").onblur = () => { if (!$("apiKey").value.trim() && lsGet(LS_KEY, ""))
 // ------------------------------------------------------------ おすすめ
 const recSel = Object.assign({ brand: "", kind: "mf", high: true }, lsGet(LS_REC, {}));
 // 種類は4つ（2026-11-22 オーナー「MF、AF、Film、digital」）。分類は Mac が売れた商品名から付けた cat。古いデータは名前から決める
-const REC_KINDS = { mf: "MFレンズ", af: "AFレンズ", film: "フィルムカメラ", digital: "デジタルカメラ" };
+// 並びは左から MF・Film・AF・Digital（2026-12-06 オーナー「表示の順番も左から、MF,Film,AF,Digitalにしよう」。鑑定画面の絞り込みと同じ順）
+const REC_KINDS = { mf: "MFレンズ", film: "フィルムカメラ", af: "AFレンズ", digital: "デジタルカメラ" };
 if (!REC_KINDS[recSel.kind]) recSel.kind = "mf";
 // 下の3つは tools/build_store.py の AF_STRONG_RE・MF_RE・DIGITAL_CAM_RE と同じ（Mac の分類が無い古いデータ用。test_rec_cat が一致を確かめる）
 const AF_STRONG_RE = /(?<![\d.])\d(?:\.\d)?-\d{1,2}(?:\.\d)?\s?mm\b|\bAF[-\s]?[SPID]?\b|\bF\/?\d+(?:\.\d)?(?:-\d(?:\.\d)?)?[EG]\b|オートフォーカス|autofocus|\bUSM\b|\bSTM\b|\bHSM\b|\bSDM\b|\bSSM\b|\bSAM\b|\bEF-?S?\s?\d|\bRF(?:-S)?\s?\d|(?<!Hasselblad )\bFE\s?\d{2}|\bXF\s?\d|\bXC\s?\d|(?<![A-Za-z])M\.\s?ZUIKO|ZUIKO\s+DIGITAL|NIKKOR\s*Z\b|\bD\s?FA\b|\bDA\s?\*?\s?\d|\bDA\b(?!-)|\bLM\b|\bPZ\b|\bWR\b|for\s+(?:Canon\s+)?EF\b|\bFA\s?\*?\s?\d|Maxxum|Dynax|\bDC\b|\bDG\b|\bVR\b|\bVC\b|\bDi\b|\bLUMIX\b|Panasonic|Contax\s*(?:G\d?|645)\b|Nikon\s+Z\s?\d|Nikon\s*1\s+Nikkor|AT-X|(?:Planar|Biogon|Sonnar|Hologon)\b.*\b(?:for\s+)?G\s*$|\bHCD?\s?\d|\bSony\b|\bSEL\s?\d/i;
@@ -1591,7 +1593,7 @@ function bidCard(i, B, done, now, tag, inst) {
   // 確認済みのカードは1行にたたむ（2026-11-26 オーナー「確認済みは閉じれるようにしてほしい」）。［開く］で中身を出し、［閉じる］でまたたたむ
   const ob = seen ? `<button class="openbtn" type="button" data-open="${esc(i.id)}">${shut ? "開く" : "閉じる"}</button>` : "";
   return `<div class="bid${i.check && !(ck && ck.own) ? " tent" : ""}${did ? " did" : ""}${seen ? " seen" : ""}${shut ? " shut" : ""}${pk && pk.kind === "ok" ? " pk" : zs ? " pkno" : ""}" data-card="${esc(i.id)}">
-    <div class="tt"><a href="${esc(toChrome(i.url))}" target="_blank" rel="noopener">${esc(i.title)}</a>${ob}<button class="seenbtn" type="button" data-seen="${esc(i.id)}" aria-pressed="${seen}">${seen ? "✓ 確認済み" : "確認済み"}</button></div>${seen ? whyRow(i.id) : ""}${marks}
+    <div class="tt">${/^ストア/.test(i.taxNote || "") ? `<span class="sk st">ストア</span>` : /^個人/.test(i.taxNote || "") ? `<span class="sk pv">個人</span>` : ""}<a href="${esc(toChrome(i.url))}" target="_blank" rel="noopener">${esc(i.title)}</a>${ob}<button class="seenbtn" type="button" data-seen="${esc(i.id)}" aria-pressed="${seen}">${seen ? "✓ 確認済み" : "確認済み"}</button></div>${seen ? whyRow(i.id) : ""}${marks}
     <div class="s">${e ? `${esc(dayLabel(e))} ${esc(hm)} 終了・<span class="${soon ? "hot" : ""}">${esc(leftText(e - now))}</span>・` : ""}${esc(at)}時点 ${yen(i.price)}・入札${i.bids ?? "-"}${sellUsd != null ? `・販売 $${Math.round(sellUsd - ((DATA && DATA.cfg.deductionUsd) || 0)).toLocaleString("en-US")}（送料別）` : ""}</div>
     ${maxHtml}
     <div class="links six"><a class="mini${inst ? " main" : ""}" href="${esc(toChrome(i.url))}" target="_blank" rel="noopener">ヤフオク</a><button class="mini" type="button" data-copy="${esc(i.url)}">URL</button>${L.sold ? `<a class="mini" href="${esc(L.sold)}" target="_blank" rel="noopener">Sold</a>` : "<span></span>"}${L.now ? `<a class="mini" href="${esc(L.now)}" target="_blank" rel="noopener">Now</a>` : "<span></span>"}
