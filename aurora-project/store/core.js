@@ -54,8 +54,17 @@ function makeCore(DATA) {
   const GENS = new Set(C.generations), PREMIUM = new Set(C.premium), SERIES = new Set(C.series || []);
   // 系統の語（appraise.series_of と同じ）: Zuiko Digital・M.Zuiko と OM Zuiko、Rolleicord と Rolleiflex は別物
   const canonL = (ts) => ts.has("l") && ts.has("canon");  // Canon の L レンズ（appraise.canon_l）
-  const seriesOf = (ts, lens) => { const s = new Set([...ts].filter((t) => SERIES.has(t))); if (canonL(ts)) s.add("l"); if (s.has("m.zuiko")) s.add("digital");
-    if (!lens) { s.delete("digital"); s.delete("m.zuiko"); } return [...s].sort().join(","); };
+  // デジタルのコンパクトの系統（IXY・PowerShot・COOLPIX など。appraise.DIGITAL_SERIES と同じ。2026-12-07 IXY DIGITAL L2 に Canon L2 の額が当たった）
+  const DIGI = new Set(C.digitalSeries || []), DIGI_KEEP = new Set(C.digitalKeep || []), PEN = new Set(C.penWords || []);
+  // PEN（カメラの系統）・M-Rokkor・EL-NIKKOR（appraise.series_of と同じ。2026-12-07 PEN S に G.Zuiko 35mm、MD 28mm に M-Rokkor、EL-NIKKOR に Nikkor-W の額が当たった）
+  // デジタルの系統の語で分けるのは、型の語が短い物だけ（appraise.digital_short と同じ。P900・S120・G7 X は片方に無くても当てる）
+  const digitalShort = (ts) => { const ms = [...ts].filter((t) => /\d/.test(t) && !/^(?:\d+(?:\.\d+)?(?:mm|cm|ｍｍ)|f\d.*|\d+(?:-\d+)?mm|\d+x)$/.test(t));
+    if (ms.some((t) => /^[a-z]\d$/.test(t)) && ts.has("x")) return false; return ms.every((t) => /^(?:\d+|[a-z]\d)$/.test(t)); };
+  const seriesOf = (ts, lens) => { const short = digitalShort(ts); const s = new Set([...ts].filter((t) => SERIES.has(t) || (short && DIGI.has(t)))); if (canonL(ts)) s.add("l"); if (s.has("m.zuiko")) s.add("digital");
+    if (ts.has("olympus") && [...ts].some((t) => PEN.has(t))) s.add("pen");
+    if (ts.has("minolta") && (ts.has("m-rokkor") || (ts.has("rokkor") && ts.has("m")))) s.add("m-rokkor");
+    if (ts.has("el-nikkor") || (ts.has("el") && ts.has("nikkor"))) s.add("el-nikkor");
+    if (!lens) { if (!(short && [...ts].some((t) => DIGI_KEEP.has(t)))) s.delete("digital"); s.delete("m.zuiko"); } return [...s].sort().join(","); };
   // マウント（appraise.mount_of と同じ）: レンズはマウントの組が両方で同じときだけ相場を当てる
   const MOUNTS = C.mounts || {}, MOUNT_TOKENS = new Set(Object.entries(MOUNTS).flatMap(([b, d]) => Object.keys(d).filter((t) => !(b === "leica" && t.length === 1))));
   // フィルムの判（appraise.format_of と同じ）: 「Pentax 645 200mm F4」「PENTAX-110 50mm F2.8」に 35mm 判の同じ焦点距離の相場を当てない
