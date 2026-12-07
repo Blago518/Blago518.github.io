@@ -393,7 +393,10 @@ function makeCore(DATA) {
     if ((qs && !rs && rt.has("af")) || (rs && !qs && qt.has("af"))) return true;
     // マニュアルの Ai・Ai-S と AF-S・AF-P・AF-I も別（appraise.nikon_af_conflict と同じ。2026-12-04）
     const mf = (s) => anyIn(s, NIKON_MF) && !s.has("af") && !anyIn(s, NIKON_AF_S);
-    return (mf(qt) && rs) || (mf(rt) && qs);
+    if ((mf(qt) && rs) || (mf(rt) && qs)) return true;
+    // E タイプ（E・FL）と G タイプは別（appraise.nikon_af_conflict と同じ。2026-12-06）
+    const ek = (s) => s.has("e") || s.has("fl");
+    return (ek(qt) && rt.has("g") && !ek(rt)) || (ek(rt) && qt.has("g") && !ek(qt));
   }
   function lensVariantConflict(qt, rt) {
     const qn = leicaNames(qt), rn = leicaNames(rt);
@@ -557,6 +560,12 @@ function makeCore(DATA) {
     // Nikon AF 28mm F2.8 の New と D: 出品にどちらも無ければ型違いの記録（appraise.body_type_conflict と同じ。2026-12-05）
     if ((qt.has("nikon") || qt.has("nikkor")) && (qt.has("af") || rt.has("af")) && !qt.has("new") && !qt.has("d") && (rt.has("new") || rt.has("d"))
         && NIKON_NEW_NOT_D.some((sp) => sp.every((w) => qt.has(w) && rt.has(w)))) out = "soft";
+    // Pentax の 6x7 と 67 のボディ（appraise.body_type_conflict と同じ。2026-12-06）
+    if (qt.has("pentax") && rt.has("pentax") && !lensy(qt) && !lensy(rt)) {
+      const pq = ["6x7", "67"].filter((w) => qt.has(w)), pr = ["6x7", "67"].filter((w) => rt.has(w));
+      if (pq.length === 1 && pr.length === 1 && pq[0] !== pr[0]) return "hard";
+      if (pq.length && pr.length && pq.join() !== pr.join()) out = "soft";
+    }
     const lg = lensGenConflict(qt, rt);
     if (lg === "hard") return "hard";
     return lg || out;
@@ -846,7 +855,7 @@ function makeCore(DATA) {
     if (af && !mf) return ["af"];
     if (mf && !af) return ["mf"];
     if (af && mf) return ["mf", "af"];
-    return REC_AF_MAKER.test(t) ? ["mf", "af"] : ["mf"];   // 手がかりが無い: AF を出しているメーカーなら決めきれない（両方）
+    return REC_AF_MAKER.test(t) ? ["af"] : ["mf"];   // 手がかりが無い: AF を出しているメーカーなら AF の枠だけ（MF に AF を混ぜない。2026-12-07 オーナー「MFにAFを混ぜるな」。［全部］には出る）
   }
   function recCamCat(t) {
     if (recRe("filmBody").test(t)) return ["film"];   // Fujifilm の中判フィルム（GX680 は Panasonic の GX の型にも当たる。店舗アプリと同じくフィルム）
@@ -928,6 +937,9 @@ function makeCore(DATA) {
     "art", "contemporary", "sports", "macro", "micro", "limited", "gm", "oss"]);
   const LINK_STAR = /(?<![A-Za-z])((?:PENTAX-)?(?:DA|FA))\s?[*★☆](?![A-Za-z])/gi, LINK_T_STAR = /(?<![A-Za-z0-9\-])T\s?[*★☆]/;
   const LINK_HB_C = /(?<![A-Za-z0-9\-/.])C(?![A-Za-z0-9\-/*.])/, LINK_HB_VERS = ["CF", "CFi", "CFE", "CB", "FE"];   // appraise.LINK_HB_C_RE と同じ
+  const LINK_CANON_P_NOT = ["ixy", "powershot", "eos", "kiss", "rebel", "elph"];   // appraise.LINK_CANON_P_NOT
+  const LINK_CANON_P = /(?:canon|キヤノン|キャノン)\s*P(?![A-Za-z0-9.\-+])/i;
+  const LINK_CANON_P_BLACK = /ブラック|黒|black|re-?paint(?:ed)?|リペイント|後塗[りし装]?|(?<![A-Za-z])paint(?:ed)?/i, LINK_CANON_P_DROP = ["black", "paint", "painted", "repaint", "repainted", "blackpaint"];   // appraise と同じ
   const LINK_Z_S = /NIKKOR\s+Z\s+\d+(?:\.\d+)?(?:-\d+)?\s*mm\s+[fF]\s*\/?\s*\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\s+S(?![A-Za-z0-9\-])/i;
   const LINK_FIXED_SKIP = new Set(["carl", "zeiss", "vario"]);
   // 頭の 数字5桁＋英字3字 の管理番号・「◯ショット」・Tamron の G2（appraise の LINK_HEAD_CODE3_RE・LINK_SHOT_RE・LINK_G2_RE と同じ。2026-12-03）
@@ -970,6 +982,12 @@ function makeCore(DATA) {
       } }
     if (LINK_Z_S.test(prepped) && !ws.includes("S")) ws.splice(negAt(), 0, "S");
     if (LINK_TAMRON.test(prepped) && LINK_G2.test(prepped) && !ws.includes("G2")) ws.splice(negAt(), 0, "G2");
+    { const lw = new Set(ws.map((w) => w.toLowerCase()));   // Canon P の黒は後塗り（appraise.link_extra。2026-12-06）
+      if (lw.has("canon") && lw.has("p") && !LINK_CANON_P_NOT.some((w) => lw.has(w)) && !ws.some((w) => /^\d+(?:-\d+)?mm$/i.test(w))) {
+        ws = ws.filter((w) => !LINK_CANON_P_DROP.includes(w.toLowerCase()));
+        if (LINK_CANON_P_BLACK.test(prepped)) ws.splice(negAt(), 0, "Black", "Repainted");
+        else for (const x of ["-black", "-repaint"]) if (!ws.includes(x)) ws.push(x);
+      } }
     return ws.join(" ");
   }
   function linkPrep(title) {
@@ -1014,6 +1032,7 @@ function makeCore(DATA) {
     const fixed = (MQ && MQ.fixedLens && MQ.fixedLens.test(t)) || /[μµ]|ミュー/.test(t);
     if (!fixed) t = t.replace(LINK_ZOOM_LENS, " ");
     t = t.replace(LINK_SERIAL, " ").replace(LINK_WORD, " ");
+    if (LINK_CANON_P.test(t) && LINK_CANON_P_BLACK.test(t)) t = t.replace(new RegExp(LINK_CANON_P_BLACK.source, "gi"), " ") + " Repainted";   // Canon P の黒は後塗りの型（appraise.link_prep）
     if (!fixed) t = t.replace(LINK_COLOR, " ");   // レンズ一体のコンパクトの色は型違いの語なので今のまま
     return t;
   }
@@ -1272,6 +1291,7 @@ function makeCore(DATA) {
   }
   // 出品者の種類（appraise.junk_seller_kind と同じ。2026-11-26 オーナー「全商品のうち、50%以上がカメラの場合は、専門業者とみなします」
   // 「専門業者のジャンクには入札しませんが、完動品や綺麗なものには積極的に入札します」）。Mac が出品者のページで数えた data/seller_kind.csv
+  const UNTESTED_RE = /^(?:動作未確認|動作確認(?:が|は)?(?:でき|出来)て(?:いません|いない|おりません))$/, UNTESTED_NOTE = "★ 動作未確認は狙い目（総合業者・個人）";   // appraise と同じ
   function junkSellerKind(sellerId) { return ((DATA.sellerKinds || {})[String(sellerId || "")]) || ""; }
   function judge(it) {
     const c = it.calc;
