@@ -1145,6 +1145,7 @@ function makeCore(DATA) {
     if (!qt.size) return [];
     const qmm = lensy(qt);
     const qAcc = ACCESSORY_RE.test(query);
+    const qFinder = FINDER_Q_RE.test(query);
     const qSet = isSetTitle(query) || bodyLensQuery(query), qMf = mfSetTitle(query), qAccQ = ACCESSORY_Q_RE.test(query), qCam = cameraListing(query);
     let scored = [];
     const soft = [];   // 出品に型の語が無く、記録に書き忘れのある型の語がある物（appraise.match_sales と同じ）
@@ -1157,7 +1158,9 @@ function makeCore(DATA) {
       if (qmm !== lensy(rt)) continue;
       if (r.acc && !qAcc) continue;
       if (r.accq === undefined) r.accq = ACCESSORY_Q_RE.test(r.title || "");
-      if (r.accq !== qAccQ) continue;   // ワインダー・モータードライブ・「〜用」のファインダー／マガジンの単品は、片方だけが付属品なら当てない
+      if (r.accq !== qAccQ) continue;
+      if (r.finder === undefined) r.finder = FINDER_REC_RE.test(r.title || "");
+      if (r.finder && !qFinder) continue;   // 外付けのファインダーの記録は、ファインダーでない出品に当てない（appraise.FINDER_REC_RE。2026-12-07 Mamiya 50mm finder）   // ワインダー・モータードライブ・「〜用」のファインダー／マガジンの単品は、片方だけが付属品なら当てない
       if (qCam && bareLensRecord(rt)) continue;   // 機種名の無い記録は、カメラ本体の出品に当てない
       if (qSet && qMf && !r.setBody) continue;   // 中判のボディ＋レンズの組には、レンズだけ・ボディだけの記録を当てない
       // ボディ＋レンズの組の売値は単品に当てない。ボディの名前が全部この商品名にある（レンズ一体のコンパクト）ときだけ当てる（appraise.set_body_words。2026-12-01）
@@ -1541,6 +1544,7 @@ function makeCore(DATA) {
   const SET_MARK_RE = /[＋+＆、]|(?<!\d),|,(?!\d)|&(?!\s*shoot)|\sと\s|\s(?:and|with)\s|セット|キット|\bkit\b/i;
   // 組の区切りに見えて組ではない「＋」（appraise.SET_CLEAN_RES と同じ）
   const SET_CLEAN_RES = [/\[[^\]]*\]/g, /(?<=[A-Za-z])\++\d*(?=\s|$)/g, /\+\s*(?:hood|cap|caps|case|strap|filter|box|manual)\b/gi];
+  const FINDER_REC_RE = /(?<!range)(?<!range )(?<!range-)\b(?:view\s*)?finder\b/i, FINDER_Q_RE = /(?<!レンジ)(?<!レンジ )ファインダー|(?<!range)(?<!range )(?<!range-)\b(?:view\s*)?finder\b/i;   // appraise.FINDER_REC_RE・FINDER_Q_RE
   function setPartsLoose(title) {  // appraise._set_parts_loose と同じ
     let t = normTitle(title || "");
     for (const r of SET_CLEAN_RES) t = t.replace(r, " ");
