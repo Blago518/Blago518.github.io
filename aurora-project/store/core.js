@@ -825,10 +825,21 @@ function makeCore(DATA) {
   const REC_KIT_JA = /レンズ付|レンズキット|キット|\bkit\b|[+＋]|セット|\bw\//i;
   const REC_LENS_JA = /レンズ|\blens\b|単焦点|ズーム|マクロ/i;
   const REC_FOR_JA = /カメラレンズ|交換レンズ|\S*用/g;
+  // 商品名を種類分けの前にそろえる（2026-12-07 オーナー「MFがfilmで出てきたんだが？AFも入ってない？カテゴリめちゃくちゃだぞ」）:
+  // 全角→半角、「300ミリ」→「300mm」、頭の管理番号（「E458★」「AB11101★」）を外す
+  const recNorm = (title) => String(title || "").normalize("NFKC").replace(/(\d)\s*ミリ(?!ー)/g, "$1mm")
+    .replace(/^\s*[A-Z]{0,4}\d[\w-]*\s*[★☆■□◆◇●○※【】\]\[]+/i, " ")
+    .replace(/(?<![A-Za-z0-9])[A-Z]{1,3}[- ]?[A-Z]{0,3}-?\d{4,}(?:-\d+)*(?![A-Za-z0-9])/g, " ");   // 管理番号（MK-4462・KU-261125-1824・RO6118）. 4桁以上の数字の付いた物だけ（型の RF645・A025 は残す）
   function recKind(title) {
-    const t = String(title || "").normalize("NFKC");
+    const t = recNorm(title);
     const flags = detectFlags(t);
     if (flags.includes("付属品のみ?") || flags.includes("アダプター等")) return "other";
+    // 「F3用 ガンカプラー AS-7」のように「◯◯用」で、レンズの印（焦点距離・レンズ）もボディの印も無い物は付属品（［全部］だけ）
+    if (/[A-Za-z0-9]\s*用/.test(t) && !/\d\s?(?:mm|cm)\b|レンズ|\blens\b|ボディ|ボデー|本体|\bbody\b|カメラ/i.test(t)) return "other";
+    // 本・部品・修理の受付・ファインダーの単品（2026-12-07 ［Film］に「ライカ読本」「クラシックカメラ専科」「MLリング」「巻き上げレバー」「シャッター幕」「桐箱」
+    // 「ウエストレベルファインダー」「純正貼り皮」が出ていた）. 本体のしるしのある物は除く
+    if (/読本|専科|マガジン|ムック|書籍|図鑑|しくみ|オーナーズ|\bBOOK\b|雑誌|出版|朝日ソノラマ|マニュアル\s*[:：]|完全(?:紹介|解説)|シャッター幕|巻き?上げレバー|\bML\s*リング|プロテクター|張り?替え|貼り?皮|桐箱|(?:ウエスト|ウェスト)レベル\s*ファインダー/i.test(t)
+        && !/ボディ(?!キャップ)|本体|\bbody\b/i.test(t)) return "other";
     const t0 = t.replace(REC_FOR_JA, " ");
     if (!MQ) return REC_CAMERA_JA.test(t0) ? "camera" : REC_LENS_JA.test(t0) ? "lens" : "camera";
     const q = titleToQuery(t, 20);
@@ -839,6 +850,11 @@ function makeCore(DATA) {
     const cam = body || REC_CAMERA_JA.test(t0);
     const lens = MQ.lensLike.test(q) || MQ.lensLike.test(t) || mm.test(t) || MQ.family.test(t) || REC_LENS_JA.test(t0);
     if (lens && !cam) return "lens";
+    // ボディの印が無く、レンズだとはっきり書いてある物はレンズ（2026-12-07「LEICA Summitar 5cm F2 レンジファインダーレンズ」「SMC PENTAX 67 SOFT 120mm」
+    // 「TAMRON SP 70-200mm … EF キヤノン用」が［Film］に出ていた）: レンズの語・SMC・社外レンズのメーカー
+    const bodyish = /ボディ|ボデー|本体|\bbody\b|カメラ(?!\s*(?:レンズ|用))|一眼レフ(?!\S*用)|セット|キット|\bkit\b/i.test(t0);
+    if (lens && !bodyish && (/^\W*(?:tamron|タムロン|sigma|シグマ|tokina|トキナー)/i.test(t0)
+        || (!/[+＋&＆]/.test(t0) && /レンズ(?!付|キット|セット)|\blens\b|単焦点|\bsmc\b|tamron|タムロン|sigma|シグマ|tokina|トキナー/i.test(t0)))) return "lens";
     if (!lens) return "camera";
     return body || /ボディ|ボデー|\bbody\b/i.test(t0) ? "camera" : "any";
   }
@@ -851,7 +867,7 @@ function makeCore(DATA) {
   const REC_CAT_RE = {};
   const recRe = (k) => REC_CAT_RE[k] || (REC_CAT_RE[k] = new RegExp(((DATA.consts || {}).recCat || {})[k] || "(?!)", "i"));
   const REC_FILM_JA = /フィルム|\bfilm\b|銀塩|ハーフ(?:サイズ)?|二眼|中判|蛇腹|レンジファインダー|\b8\s?mm\b|シネ|super\s?8/i;
-  const REC_MF_JA = /マニュアルフォーカス|タクマー|ロッコール|オールドレンズ|pentax-[mak]\b|smc\s?[mak]\s|EL-?NIKKOR|引き?伸ばし|\bM42\b|\bnon[-\s]?ai\b|\bai[-\s]?s?\b|ニューFD|\bFD\b/i;
+  const REC_MF_JA = /マニュアルフォーカス|タクマー|ロッコール|オールドレンズ|pentax-[mak]\b|smc\s?[mak]\s|EL-?NIKKOR|引き?伸ばし|\bM42\b|\bnon[-\s]?ai\b|\bai[-\s]?s?\b|ニューFD|\bFD\b|ペンタックス\s?67|pentax\s?(?:6x7|67)(?!\d)|(?<![\d.])6x7(?!\d)/i;   // Pentax 67・6x7 は AF のレンズが無い（2026-12-07「SMCペンタックス67 300ミリ F4」が AF に出た）
   const REC_AF_JA = /オートフォーカス|\bAF\b|\bAF-[SPD]\b/i;
   const REC_AF_MAKER = /nikon|ニコン|canon|キヤノン|キャノン|sony|ソニー|minolta|ミノルタ|fuji|フジ|富士|panasonic|パナソニック|lumix|sigma|シグマ|tamron|タムロン|tokina|トキナー|pentax|ペンタックス|olympus|オリンパス|samyang|サムヤン|viltrox/i;
   function recLensCat(t) {
@@ -859,8 +875,10 @@ function makeCore(DATA) {
       || (/^\s*(?:tamron|sigma|tokina|タムロン|シグマ|トキナー)/i.test(t) && /(?<![\d.])(?:1\d|[5-9])-\d{2,3}\s?mm/i.test(t));
     const mfWord = /\bMF\b|manual\s*focus|マニュアル/i.test(t);
     const rf = recRe("rfMf").test(t);
-    const af = afStrong && !mfWord && !rf;
-    const mf = ((recRe("mf").test(t) || REC_MF_JA.test(t)) && !afStrong) || rf || mfWord || recRe("mfOld").test(t);
+    // AF の印（AF NIKKOR・AF-S・EF など）は「MF」「マニュアルフォーカス」と書いてあっても AF（2026-12-07「AF NIKKOR 20mm … マニュアルフォーカス MF」が MF に出た。
+    // オーナー「MFにAFを混ぜるな」）. レンジファインダー用（rfMf）だけは MF
+    const af = afStrong && !rf;
+    const mf = ((recRe("mf").test(t) || REC_MF_JA.test(t) || mfWord || recRe("mfOld").test(t)) && !afStrong) || rf;
     if (af && !mf) return ["af"];
     if (mf && !af) return ["mf"];
     if (af && mf) return ["mf", "af"];
@@ -878,7 +896,7 @@ function makeCore(DATA) {
   function recCat(title) {
     // 管理番号（「#D487」「66T-11-4 Nikon …」「D1976 P Canon …」の頭の番号）は型の印にしない（CONTAX RTS が #D487 で Digital に、
     // 「66T-11-4 Nikon NIKKOR 50mm F1.2 Ai カメラ レンズ」がカメラに出ていた。2026-12-06 今朝の予約リストの実物）。「カメラ レンズ」は「カメラレンズ」と同じ
-    const t = String(title || "").normalize("NFKC").replace(/[#＃]\S+/g, " ").replace(/^\s*(?![\d.]+(?:-[\d.]+)?\s?(?:mm|cm)\b)[A-Z0-9]{0,4}\d[-\w]*\s+(?=\S)/i, " ").replace(/カメラ\s+レンズ/g, "カメラレンズ");
+    const t = recNorm(title).replace(/[#＃]\S+/g, " ").replace(/^\s*(?![\d.]+(?:-[\d.]+)?\s?(?:mm|cm)\b)[A-Z0-9]{0,4}\d[-\w]*\s+(?=\S)/i, " ").replace(/カメラ\s+レンズ/g, "カメラレンズ");
     const kind = recKind(t);
     if (kind === "other") return [];
     // カメラかレンズか決めきれない（any）物でも、「単焦点」「ズーム」「◯◯レンズ」と書いてあり、MF か AF かがはっきり決まるならレンズ
