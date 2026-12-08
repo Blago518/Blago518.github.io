@@ -64,6 +64,7 @@ function makeCore(DATA) {
     if (ts.has("olympus") && [...ts].some((t) => PEN.has(t))) s.add("pen");
     if (ts.has("minolta") && (ts.has("m-rokkor") || (ts.has("rokkor") && ts.has("m")))) s.add("m-rokkor");
     if (ts.has("el-nikkor") || (ts.has("el") && ts.has("nikkor"))) s.add("el-nikkor");
+    if (ts.has("canon") && (ts.has("ts") || ts.has("ts-e"))) s.add("ts");
     if (!lens) { if (!(short && [...ts].some((t) => DIGI_KEEP.has(t)))) s.delete("digital"); s.delete("m.zuiko"); } return [...s].sort().join(","); };
   // マウント（appraise.mount_of と同じ）: レンズはマウントの組が両方で同じときだけ相場を当てる
   const MOUNTS = C.mounts || {}, MOUNT_TOKENS = new Set(Object.entries(MOUNTS).flatMap(([b, d]) => Object.keys(d).filter((t) => !(b === "leica" && t.length === 1))));
@@ -161,6 +162,7 @@ function makeCore(DATA) {
     t = t.replace(/非\s*-?\s*A[iI](?![-sS])/g, " nonAi ");
     if (!match && slashListed(t)) t = t.replace(ACC_SEG_RE, " ");  // 「/」で並べた本体の付属品は検索語に入れない（appraise.title_to_query と同じ）
     if (match || maxTokens <= 7) t = nikonFFix(t, !match);
+    if (/\d\s*(?:mm|㎜|cm)/i.test(t)) for (const [p, rep] of C.versionJa || []) t = t.replace(new RegExp(p, "g"), rep);   // レンズの版の語（appraise.VERSION_JA）
     for (const [re, rep] of (match ? VNORM.concat(MNORM) : VNORM)) t = t.replace(re, rep);  // 型の表記をそろえる（Python と同じ）
     t = t.replace(/(?<![A-Za-z0-9])N[oO]\.\s*[A-Za-z]{0,3}-?\d{3,}[A-Za-z]?(?![A-Za-z0-9])/g, " ");  // No.10131（以前は「NIKON D850」の「N D850」まで消していた）
     t = t.replace(/(\d)\s*[・･]\s*(\d)/g, "$1.$2");
@@ -779,9 +781,17 @@ function makeCore(DATA) {
         for (const f of rf.sort()) if (f.includes(".")) out.push(f.slice(1));   // 「-2」のような整数は広すぎるので外さない
       }
     }
+    const vers = [];   // 版の語（appraise.VERSION_WORDS と同じ。2026-12-07）
+    if (mm && qf.length) for (const r of refs || []) {
+      const rt = r.tset || (r.tset = new Set(r.tokens || tokensOf(r.title || "")));
+      if (!brands.some((b) => rt.has(b)) || [...rt].filter((t) => MM_RE.test(t)).sort().join("|") !== mm || !qf.some((f) => rt.has(f))) continue;
+      for (const [t, w] of C.versionWords || []) if ((rt.has(t) || rt.has("g:v-" + t)) && !(qt.has(t) || qt.has("g:v-" + t))) vers.push(w);
+    }
     const res = notInQuery([...new Set(out)].slice(0, limit).map((w) => "-" + w).concat(nikonSeriesExcludes(qt)), query);
     const have = new Set(res.map((w) => w.toLowerCase()));
-    const base = res.concat(fam.filter((w) => !have.has(w.toLowerCase())));
+    const base0 = res.concat(fam.filter((w) => !have.has(w.toLowerCase())));
+    const have1 = new Set(base0.map((w) => w.toLowerCase()));
+    const base = base0.concat(notInQuery([...new Set(vers)].slice(0, 2).map((w) => "-" + w), query).filter((w) => !have1.has(w.toLowerCase())));
     const have2 = new Set(base.map((w) => w.toLowerCase()));   // マウント違い（2026-12-04）は一番後ろ
     return base.concat(notInQuery(mountExcludes(qt), query).filter((w) => !have2.has(w.toLowerCase())));
   }
@@ -963,6 +973,24 @@ function makeCore(DATA) {
   const LINK_TAIL_WORDS = new Set(["vr", "ii", "iii", "iv", "ed", "wr", "lm", "pro", "asph", "asph.", "apo", "stm", "is", "os", "vc", "do", "dn", "di", "dg",
     "art", "contemporary", "sports", "macro", "micro", "limited", "gm", "oss"]);
   const LINK_STAR = /(?<![A-Za-z])((?:PENTAX-)?(?:DA|FA))\s?[*★☆](?![A-Za-z])/gi, LINK_T_STAR = /(?<![A-Za-z0-9\-])T\s?[*★☆]/;
+  // 版の1文字（appraise.link_version_letters・LINK_MM_VERS と同じ。2026-12-07）
+  const LINK_MM_VERS = {"g:mm-c": [["C"], ["-Z", "-RZ67"]], "g:mm-rz": [[], ["-C", "-RB67"]], "g:mm-plain": [[], ["-C", "-Z", "-RZ67"]]};
+  function linkVersionLetters(ws, prepped) {
+    const mk = tokensOf(prepped);
+    if (!lensy(mk)) return ws;
+    const low = new Set(ws.map((w) => w.toLowerCase()));
+    let at = ws.findIndex((w) => w.startsWith("-")); if (at < 0) at = ws.length;
+    if (mk.has("mamiya") && !["g:mm-m", "g:mm-tlr", "g:mm-ze"].some((k) => mk.has(k))) {
+      const hit = ["g:mm-c", "g:mm-rz", "g:mm-plain"].filter((k) => mk.has(k));
+      if (hit.length === 1) {
+        const [keep, drop] = LINK_MM_VERS[hit[0]];
+        const si = ws.slice(0, at).findIndex((w) => /sekor$/i.test(w)), pos = si < 0 ? at : si + 1;   // 「Sekor」のすぐ後ろ
+        ws = ws.slice(0, pos).concat(keep.filter((w) => !low.has(w.toLowerCase())), ws.slice(pos));
+        for (const w of drop) if (!ws.includes(w) && !low.has(w.slice(1).toLowerCase())) ws.push(w);
+      }
+    } else if (mk.has("g:nk-noc") && !mk.has("g:nk-c") && !mk.has("g:nk-rf") && !ws.includes("-C")) ws = ws.concat(["-C"]);   // RF 用は照合でも見ない
+    return ws;
+  }
   const LINK_HB_C = /(?<![A-Za-z0-9\-/.])C(?![A-Za-z0-9\-/*.])/, LINK_HB_VERS = ["CF", "CFi", "CFE", "CB", "FE"];   // appraise.LINK_HB_C_RE と同じ
   const LINK_CANON_P_NOT = ["ixy", "powershot", "eos", "kiss", "rebel", "elph"];   // appraise.LINK_CANON_P_NOT
   const LINK_CANON_P = /(?:canon|キヤノン|キャノン)\s*P(?![A-Za-z0-9.\-+])/i;
@@ -1007,6 +1035,7 @@ function makeCore(DATA) {
         ws.splice(negAt(), 0, "C");
         for (const v of LINK_HB_VERS) if (!ws.includes("-" + v)) ws.push("-" + v);
       } }
+    ws = linkVersionLetters(ws, prepped);
     if (LINK_Z_S.test(prepped) && !ws.includes("S")) ws.splice(negAt(), 0, "S");
     if (LINK_TAMRON.test(prepped) && LINK_G2.test(prepped) && !ws.includes("G2")) ws.splice(negAt(), 0, "G2");
     { const lw = new Set(ws.map((w) => w.toLowerCase()));   // Canon P の黒は後塗り（appraise.link_extra。2026-12-06）
@@ -1165,6 +1194,9 @@ function makeCore(DATA) {
     const qAcc = ACCESSORY_RE.test(query);
     const qFinder = FINDER_Q_RE.test(query);
     const qSet = isSetTitle(query) || bodyLensQuery(query), qMf = mfSetTitle(query), qAccQ = ACCESSORY_Q_RE.test(query), qCam = cameraListing(query);
+    // ボディ＋レンズの組の出品にはレンズ単品の記録を当てない（appraise.match_sales の qbody と同じ。2026-12-07）
+    const setBodyPart = (part) => { const p = String(part || "").replace(/#\S+/g, " "); return !lensy(tokensOf(p)) && !ACCESSORY_RE.test(p) && /[A-Za-z]\d|\d[A-Za-z]/.test(p); };
+    const qBody = qSet && setPartsLoose(query).some(setBodyPart);
     let scored = [];
     const soft = [];   // 出品に型の語が無く、記録に書き忘れのある型の語がある物（appraise.match_sales と同じ）
     for (const r of refs) {
@@ -1181,6 +1213,7 @@ function makeCore(DATA) {
       if (r.finder && !qFinder) continue;   // 外付けのファインダーの記録は、ファインダーでない出品に当てない（appraise.FINDER_REC_RE。2026-12-07 Mamiya 50mm finder）   // ワインダー・モータードライブ・「〜用」のファインダー／マガジンの単品は、片方だけが付属品なら当てない
       if (qCam && bareLensRecord(rt)) continue;   // 機種名の無い記録は、カメラ本体の出品に当てない
       if (qSet && qMf && !r.setBody) continue;   // 中判のボディ＋レンズの組には、レンズだけ・ボディだけの記録を当てない
+      if (qBody && !r.setBody && lensy(rt)) continue;
       // ボディ＋レンズの組の売値は単品に当てない。ボディの名前が全部この商品名にある（レンズ一体のコンパクト）ときだけ当てる（appraise.set_body_words。2026-12-01）
       if (r.setBody && !qSet && !(r.setBody.length && r.setBody.every((t) => qt.has(t)))) continue;
       if (premConflict(qt, rt)) continue;  // appraise.premium_conflict（CONTAX T2 は「チタン」の語で分けない。Sigma の AF の語は AF の時代の語があれば見ない）
