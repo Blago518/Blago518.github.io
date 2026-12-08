@@ -1767,7 +1767,7 @@ function doneOtherCard(x) {
   const e = endAt(x.end), when = e ? `${new Date(e).getMonth() + 1}/${new Date(e).getDate()} ${new Date(e).toTimeString().slice(0, 5)} 終了` : "終了 不明";
   return `<div class="bid did other" data-card="${esc(x.id)}"><div class="tt"><a href="${esc(toChrome(x.url || ""))}" target="_blank" rel="noopener">${esc(x.title || x.id)}</a>`
     + `<button class="seenbtn" type="button" data-undone="${esc(x.id)}" aria-pressed="true">予約済み</button></div>`
-    + `<div class="s">${when}${x.maxBid > 0 ? `・上限 ${yen(x.maxBid)}` : ""}・今の候補に無い予約</div></div>`;
+    + `<div class="s">${when}${x.maxBid > 0 ? `・上限 ${yen(x.maxBid)}` : ""}${x.maxBid > 0 && +x.usd > 0 ? `・販売 $${Math.round(+x.usd - ((DATA && DATA.cfg.deductionUsd) || 0)).toLocaleString("en-US")}（送料別）` : ""}・今の候補に無い予約</div></div>`;
 }
 // 画面の下の帯: 予約ページで入れる上限額を出したままにする
 function renderBidBar() {
@@ -1788,9 +1788,11 @@ function startSnipe(i, maxBid) {
 // 見送りの理由（2026-12-03 オーナー「これは見送った理由があります。傷がつきすぎているとか、カビが多いとか、金額で避けたのか、状態で避けたのか、
 // ボタンを作ります？」）: ［確認済み］のカードだけ、題名のすぐ下に小さな札を5つ。押すと色が付き、もう一度で外れる。押さなくてもよい。
 // 押すたびに「共有_店舗」へ 種類＝見送りの理由・メモ「理由 傷・カビ」の行を送る（Mac が「Mac_見送り」の最後の列へ）。表示と記録だけ
-const WHY_KEYS = ["外観", "カビ・曇り", "動作", "金額", "保留"], LS_BIDWHY = "storeBidWhy";   // 2026-12-05 パソコンの鑑定画面と同じ5つ
+const WHY_KEYS = ["外観", "レンズ", "動作", "金額", "保留"], LS_BIDWHY = "storeBidWhy";   // パソコンの鑑定画面と同じ5つ（2026-12-08「カビ・曇り」→「レンズ」）
+const WHY_OLD = { "傷": "外観", "カビ": "レンズ", "カビ・曇り": "レンズ" };   // 前の札の名前で覚えた理由は今の名前で読む
+const whyOn = (id) => (lsGet(LS_BIDWHY, {})[id] || []).map((k) => WHY_OLD[k] || k).filter((k, n, a) => WHY_KEYS.includes(k) && a.indexOf(k) === n);
 function whyRow(id) {
-  const on = lsGet(LS_BIDWHY, {})[id] || [];
+  const on = whyOn(id);
   return `<div class="whys">${WHY_KEYS.map((k) => `<button class="why${on.includes(k) ? " on" : ""}" type="button" data-why="${esc(id)}" data-k="${k}" aria-pressed="${on.includes(k)}">${k}</button>`).join("")}</div>`;
 }
 function bidRecord(x, kind) {
@@ -1811,7 +1813,7 @@ $("bidBar").onclick = (e) => {
   if (k === "done") {
     const done = lsGet(LS_BIDDONE, {}); done[x.id] = nowJst(); lsSet(LS_BIDDONE, done); bidRecord(x, "入札予約");
     // 今の候補に無くなっても「予約済み」に出せるように、商品名・上限・終了を覚える（パソコンの bidOthers と同じ考え。2026-12-03）
-    const info = lsGet(LS_BIDDONEINFO, {}); info[x.id] = { title: x.title, url: x.url, maxBid: x.maxBid, end: x.end || "", at: Date.now() }; lsSet(LS_BIDDONEINFO, info);
+    const info = lsGet(LS_BIDDONEINFO, {}); info[x.id] = { title: x.title, url: x.url, maxBid: x.maxBid, usd: x.usd || "", end: x.end || "", at: Date.now() }; lsSet(LS_BIDDONEINFO, info);
     // 予約した物は確認済みにも入れる（パソコンの［入札した］と同じ。2026-12-02 オーナー「確認済みにして下さい」）。取り消しても確認済みは残す
     const seen = lsGet(LS_BIDSEEN, {});
     if (!seen[x.id]) { seen[x.id] = nowJst(); lsSet(LS_BIDSEEN, seen); bidRecord(x, "確認済み"); }
@@ -1867,7 +1869,7 @@ $("bidList").onclick = (e) => {
   if (ob) { const id = ob.dataset.open; bidOpen.has(id) ? bidOpen.delete(id) : bidOpen.add(id); renderBids(); return; }
   const wb = e.target.closest("[data-why]");
   if (wb) {   // 見送りの理由の札（もう一度押すと外れる）
-    const id = wb.dataset.why, all = lsGet(LS_BIDWHY, {}), cur = all[id] || [], k = wb.dataset.k;
+    const id = wb.dataset.why, all = lsGet(LS_BIDWHY, {}), cur = whyOn(id), k = wb.dataset.k;
     const next = cur.includes(k) ? cur.filter((x) => x !== k) : WHY_KEYS.filter((x) => x === k || cur.includes(x));
     if (next.length) all[id] = next; else delete all[id];
     lsSet(LS_BIDWHY, all);

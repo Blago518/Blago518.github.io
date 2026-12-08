@@ -136,7 +136,7 @@ function makeCore(DATA) {
     return out;
   }
   function titleToQuery(title, maxTokens = 7, match = false) {   // match = 照合用（tokensOf・modelKey。型の書き方もそろえる。appraise.title_to_query）
-    let t = stripSearchNoise(title.normalize("NFKC"));
+    let t = stripSearchNoise(title.normalize("NFKC").replace(/(\d)\s*(?:ミリ|㎜)/g, "$1mm"));   // 「３００ミリ」→ 300mm（appraise.title_to_query と同じ。2026-12-08）
     for (const [re, rep] of TITLE_FIXES) t = t.replace(re, rep);
     t = t.replace(/\/[A-Z]{1,2}\d{3}\s*$/, " ");
     // 閉じていない括弧の後ろにメーカー名が2つ以上並ぶのは検索に引っかけるための語（appraise.title_to_query と同じ。2026-11-26）
