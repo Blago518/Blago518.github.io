@@ -1187,6 +1187,16 @@ function makeCore(DATA) {
     return CAMERA_WORD_RE.test(t) && !LENS_WORD_RE.test(t);
   }
   const bareLensRecord = (rt) => lensy(rt) && [...rt].every((t) => BRAND_SET.has(t) || COLORS.has(t) || LENS_SPEC_RE.test(t));
+  // 型の語の片寄り（appraise.code_words・model_word_conflict・COMPACT_Q_RE と同じ。2026-12-08 AM-100 に「Olympus mju I 35mm Point & Shoot」）
+  const COMPACT_Q_RE = new RegExp(G.compactWord || "(?!)", "i");
+  const codeWords = (set) => new Set([...set].filter((t) => /[a-z]/.test(t) && /\d/.test(t) && !LENS_SPEC_RE.test(t) && !MARK_TOKENS.includes(t) && !t.startsWith("g:")).map((t) => t.replace(/-/g, "")));
+  function modelWordConflict(qt, rt) {
+    const qHead = new Set([...qt].map((t) => t.split("-")[0]));
+    if (![...rt].some((t) => { const h = t.split("-")[0]; return Object.prototype.hasOwnProperty.call(LINE_WORDS, h) && !qHead.has(h); })) return false;
+    const rFlat = new Set([...rt].map((t) => t.replace(/-/g, "")));
+    const qc = [...codeWords(qt)];   // 型の語が1つも記録に無い時だけ（appraise.model_word_conflict）
+    return qc.length > 0 && !qc.some((t) => rFlat.has(t));
+  }
   function matchRefs(query, refs) {
     const qt = tokensOf(query);
     if (!qt.size) return [];
@@ -1194,6 +1204,7 @@ function makeCore(DATA) {
     const qAcc = ACCESSORY_RE.test(query);
     const qFinder = FINDER_Q_RE.test(query);
     const qSet = isSetTitle(query) || bodyLensQuery(query), qMf = mfSetTitle(query), qAccQ = ACCESSORY_Q_RE.test(query), qCam = cameraListing(query);
+    const qCompact = ((COMPACT_Q_RE.test(query) && codeWords(qt).size > 0) || [...qt].some((t) => /^[a-z]{1,3}-\d{1,4}[a-z]{0,2}$/.test(t))) && !LENS_WORD_RE.test(query);   // appraise.HYPHEN_CODE_RE と同じ
     // ボディ＋レンズの組の出品にはレンズ単品の記録を当てない（appraise.match_sales の qbody と同じ。2026-12-07）
     const setBodyPart = (part) => { const p = String(part || "").replace(/#\S+/g, " "); return !lensy(tokensOf(p)) && !ACCESSORY_RE.test(p) && /[A-Za-z]\d|\d[A-Za-z]/.test(p); };
     const qBody = qSet && setPartsLoose(query).some(setBodyPart);
@@ -1211,7 +1222,7 @@ function makeCore(DATA) {
       if (r.accq !== qAccQ) continue;
       if (r.finder === undefined) r.finder = FINDER_REC_RE.test(r.title || "");
       if (r.finder && !qFinder) continue;   // 外付けのファインダーの記録は、ファインダーでない出品に当てない（appraise.FINDER_REC_RE。2026-12-07 Mamiya 50mm finder）   // ワインダー・モータードライブ・「〜用」のファインダー／マガジンの単品は、片方だけが付属品なら当てない
-      if (qCam && bareLensRecord(rt)) continue;   // 機種名の無い記録は、カメラ本体の出品に当てない
+      if ((qCam || qCompact) && bareLensRecord(rt)) continue;   // 機種名の無い記録は、カメラ本体の出品に当てない（コンパクトの語でも。2026-12-08）
       if (qSet && qMf && !r.setBody) continue;   // 中判のボディ＋レンズの組には、レンズだけ・ボディだけの記録を当てない
       if (qBody && !r.setBody && lensy(rt)) continue;
       // ボディ＋レンズの組の売値は単品に当てない。ボディの名前が全部この商品名にある（レンズ一体のコンパクト）ときだけ当てる（appraise.set_body_words。2026-12-01）
@@ -1221,6 +1232,7 @@ function makeCore(DATA) {
       if (generationConflict(qt, rt)) continue;  // appraise.generation_conflict（Tamron の Di II の II は世代ではない）
       if (mjuVariant(qt) !== mjuVariant(rt)) continue;  // μ の Zoom の型と単焦点は別物（appraise.mju_variant）
       if (linesConflict(qt, rt)) continue;  // XA と XA1、α7 と α7 II、Sigma の EX と Art は別物（appraise.lines_conflict）
+      if (modelWordConflict(qt, rt)) continue;  // 記録にだけシリーズの語・出品にだけ型の語（appraise.model_word_conflict。2026-12-08）
       if (seriesOf(qt, qmm) !== seriesOf(rt, lensy(rt))) continue;
       // 社外レンズは mount3Of で見る（片方にだけマウントがある時は印つきで残す）. 純正レンズは今までどおり（appraise.match_sales。2026-12-03）
       const third = MOUNT3_MAKERS.some((w) => qt.has(w) && rt.has(w)), mlist = (s) => mountOf(s).split(",").filter(Boolean);

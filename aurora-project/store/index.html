@@ -1729,7 +1729,8 @@ function rsvCard(x, live) {
   const url = toChrome("https://auctions.yahoo.co.jp/jp/auction/" + x.id);
   const L = (() => { const q = queryFor(x.title || (i && i.title) || ""); return q ? linksWithCat(q, ebayCatOf(q)) : null; })();
   const mk = i && i.mark ? `<span class="rsvmk${i.mark === "◎" ? " g" : ""}">${esc(i.mark)}</span>` : "";
-  const sell = i && i.usd > 0 ? `・販売 $${Math.round(i.usd - ((DATA && DATA.cfg.deductionUsd) || 0)).toLocaleString("en-US")}（送料別）` : "";
+  const sell = i && i.usd > 0 ? `・販売 $${Math.round(i.usd - ((DATA && DATA.cfg.deductionUsd) || 0)).toLocaleString("en-US")}（送料別）`
+    : +x.usd > 0 ? `・販売 $${(+x.usd).toLocaleString("en-US")}（送料別・予約の時の相場）` : "";   // 今朝の候補に無い予約も、台帳の eBay相場$（2026-12-08）
   const cur = i && i.price ? `・現在 ${yen(i.price)}・入札${i.bids ?? "-"}` : "";
   const pf = i && i.price && i.profit != null ? `今の価格で利益 ${signYen(i.profit)}` : "";
   return `<div class="bid rsv${x.cancelled ? " did" : ""}" data-rsv="${esc(x.id)}"><div class="tt">${mk}<a href="${esc(url)}" target="_blank" rel="noopener">${esc(x.title || x.id)}</a>`
