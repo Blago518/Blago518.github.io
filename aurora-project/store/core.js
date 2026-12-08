@@ -604,7 +604,7 @@ function makeCore(DATA) {
   function typeUnclear(title, refs) {
     const tk = tokensOf(title || "");
     if (detectFlags(title || "").includes("付属品のみ?")) return false;
-    if (BODY_TYPES.some((g) => Object.keys(g.soft).length && bodyRowOn(g, tk) && g.brands.some((b) => tk.has(b))
+    if (BODY_TYPES.some((g) => Object.keys(g.soft).length && !g.quiet && bodyRowOn(g, tk) && g.brands.some((b) => tk.has(b))
       && !Object.keys(g.soft).concat(Object.keys(g.hard), g.plain).some((w) => tk.has(w)))) return true;
     if (nikonLens(tk) && !NIKON_GEN.some((w) => tk.has(w)) && (tk.has("auto") || has(tk, (t) => /^nikkor-[a-z]{1,2}$/.test(t))) && !samePreAi(refs)) return true;
     if (minoltaGLens(tk) && !tk.has("g")) return true;
@@ -1234,7 +1234,7 @@ function makeCore(DATA) {
       const digits = new Set([...rt].filter((t) => /\d/.test(t) && !skip(t)));
       if (!sub(digits, qt)) continue;
       if (!digits.size) {
-        const core = new Set([...rt].filter((t) => !COLORS.has(t) && !WEAK_TOKENS.has(t) && !LENS_GEN_TOKENS.includes(t)));
+        const core = new Set([...rt].filter((t) => !COLORS.has(t) && !WEAK_TOKENS.has(t) && !LENS_GEN_TOKENS.includes(t) && !(isSoft && SOFT_TOKENS.has(t))));
         if (![...core].some((t) => !BRAND_SET.has(t)) || !sub(core, qt)) continue;
       }
       let counted = new Set([...rt].filter((t) => !MARK_TOKENS.includes(t) && !skip(t)));  // 印の語（di-ii・da* など）は重なりの割合に数えない（appraise.match_sales）
@@ -1476,6 +1476,14 @@ function makeCore(DATA) {
     const best = m.reduce((a, b) => { const x = key(a), y = key(b); return (y[0] - x[0] || y[1] - x[1] || (y[2] > x[2] ? 1 : y[2] < x[2] ? -1 : 0)) > 0 ? b : a; });
     return [best];
   }
+  // 相場メモ（［直す］・チャットで決めた相場）が当たった行にも、同じ出品に当たる売れた記録（自分の販売・Chatwork・頒布会）を
+  // 表示用に残す（2026-12-08 オーナー「直したら、頒布会の履歴消えてるじゃん。残せって言ったよな」）。上限・判定・相場の額には使わない。
+  // 別の型の記録だけ（soft）は出さない。額の高い順に2件まで。appraise.kept_sold と同じ
+  function keptSold(query, otherRefs) {
+    const o = matchRefs(query, otherRefs);
+    if (o.soft) return [];
+    return o.filter((r) => r.price != null && /販売実績|^頒布会/.test(r.source || "")).sort((a, b) => b.price - a.price).slice(0, 2);
+  }
   function matchPreferMemo(query, memoRefsList, otherRefs) {
     const m = matchRefs(query, memoRefsList);
     if (m.length && m.soft) {   // 相場メモが別の型だけなら、型の無い売れた記録を先に使う（appraise.match_prefer_memo）
@@ -1485,6 +1493,7 @@ function makeCore(DATA) {
     if (!m.length) return matchRefs(query, otherRefs);
     const out = newestMemo(m);
     if (m.soft) out.soft = true;
+    out.sold = keptSold(query, otherRefs);
     return out;
   }
 
@@ -1595,7 +1604,7 @@ function makeCore(DATA) {
   const SET_MARK_RE = /[＋+＆、]|(?<!\d),|,(?!\d)|&(?!\s*shoot)|\sと\s|\s(?:and|with)\s|セット|キット|\bkit\b/i;
   // 組の区切りに見えて組ではない「＋」（appraise.SET_CLEAN_RES と同じ）
   const SET_CLEAN_RES = [/\[[^\]]*\]/g, /(?<=[A-Za-z])\++\d*(?=\s|$)/g, /\+\s*(?:hood|cap|caps|case|strap|filter|box|manual)\b/gi];
-  const FINDER_REC_RE = /(?<!range)(?<!range )(?<!range-)\b(?:view\s*)?finder\b/i, FINDER_Q_RE = /(?<!レンジ)(?<!レンジ )ファインダー|(?<!range)(?<!range )(?<!range-)\b(?:view\s*)?finder\b/i;   // appraise.FINDER_REC_RE・FINDER_Q_RE
+  const FINDER_REC_RE = /(?<!range)(?<!range )(?<!range-)(?<!\bae)(?<!\bae )(?<!\bae-)\b(?:view\s*)?finder\b/i, FINDER_Q_RE = /(?<!レンジ)(?<!レンジ )(?<!AE)(?<!AE )(?<!AE-)ファインダー|(?<!range)(?<!range )(?<!range-)(?<!\bae)(?<!\bae )(?<!\bae-)\b(?:view\s*)?finder\b/i;   // appraise.FINDER_REC_RE・FINDER_Q_RE
   function setPartsLoose(title) {  // appraise._set_parts_loose と同じ
     let t = normTitle(title || "");
     for (const r of SET_CLEAN_RES) t = t.replace(r, " ");
