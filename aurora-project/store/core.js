@@ -759,9 +759,14 @@ function makeCore(DATA) {
     return [];
   }
   // link はリンクに実際に使う検索語（queryForTitle）。渡すと、型違い辞書はその語で引き、リンクにある語と同じ外す語は付けない（appraise.sibling_excludes と同じ）
+  // 横棒でつないだ外す語（-non-Ai・-EF-S）を引用符でくくる（appraise.quote_hyphen_excludes と同じ。2026-12-08 オーナー「こういうのも検知してな」）
+  const quoteHyphenExcludes = (words) => words.map((w) => {
+    const core = w.startsWith("-") ? w.slice(1) : "";
+    return core && core.includes("-") && !core.startsWith('"') ? '-"' + core + '"' : w;
+  });
   function siblingExcludes(query, refs, limit = 3, link = "") {
     const out = siblingExcludesBase(query, refs, limit, link);
-    return link ? notInQuery(out, link) : out;
+    return quoteHyphenExcludes(link ? notInQuery(out, link) : out);
   }
   function siblingExcludesBase(query, refs, limit, link) {
     const qt = tokensOf(query);
