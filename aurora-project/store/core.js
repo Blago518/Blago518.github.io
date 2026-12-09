@@ -294,7 +294,8 @@ function makeCore(DATA) {
   const LEICA_NAMES = new Set(["summar", "summicron", "summitar", "summarit", "summilux", "summaron", "elmar", "elmarit", "hektor", "noctilux", "angulon"]);
   const LEICA_KANA = { "ズマール": "summar", "ズミクロン": "summicron", "ズミタール": "summitar", "ズミター": "summitar", "ズマリット": "summarit",
     "ズミルックス": "summilux", "ズマロン": "summaron", "エルマー": "elmar", "エルマリート": "elmarit", "ヘクトール": "hektor",
-    "ノクチルックス": "noctilux", "ノクティルックス": "noctilux", "スーパーアンギュロン": "super-angulon", "デュアルレンジ": "dr" };
+    "ノクチルックス": "noctilux", "ノクティルックス": "noctilux", "スーパーアンギュロン": "super-angulon", "デュアルレンジ": "dr",
+    "タクマー": "takumar", "スーパータクマー": "super", "プラナー": "planar", "ゾナー": "sonnar", "ディスタゴン": "distagon", "ノクトン": "nokton" };   // appraise.LEICA_KANA と同じ（2026-12-09 Takumar・Zeiss を足した）
   const TAMRON_RE = /tamron|タムロン/i, TAMRON_DI_RE = /(?<![A-Za-z0-9])Di[\s\-]*(III|II)(?![A-Za-z0-9])/gi;
   const PENTAX_STAR_RE = /(?<![A-Za-z])(DA|FA)\s*(?:[*★☆]|スター|star(?![a-z]))/gi;
   // レンズの世代の印（appraise.LENS_GEN_MARKS・LENS_GEN_GROUPS を consts.lensGen で受け取る。2026-12-03）
@@ -409,9 +410,14 @@ function makeCore(DATA) {
     const ek = (s) => s.has("e") || s.has("fl");
     return (ek(qt) && rt.has("g") && !ek(rt)) || (ek(rt) && qt.has("g") && !ek(qt));
   }
+  const takumarOf = (ts) => [...ts].some((t) => t.split("-").includes("takumar"));
+  const takumarConflict = (qt, rt) => [[qt, rt], [rt, qt]].some(([a, b]) => takumarOf(a) && !takumarOf(b) && [...b].some((t) => t.startsWith("pentax-")));   // appraise.takumar_conflict
+  const minoltaGConflict = (qt, rt) => ["minolta", "af"].every((w) => qt.has(w) && rt.has(w))
+    && ((qt.has("kyu") && rt.has("g") && !qt.has("g")) || (rt.has("kyu") && qt.has("g") && !rt.has("g")));   // appraise.minolta_g_conflict
   function lensVariantConflict(qt, rt) {
     const qn = leicaNames(qt), rn = leicaNames(rt);
     if (differ(qn, rn)) return true;
+    if (takumarConflict(qt, rt) || minoltaGConflict(qt, rt)) return true;
     const dq = leicaDr(qt), dr = leicaDr(rt);
     if (dq !== dr) {
       const [dside, dnames, oside] = dq ? [qt, qn, rt] : [rt, rn, qt];  // 片方に DR があるだけでは分けない（もう片方に DR ではない版の語があるときだけ）
@@ -495,6 +501,7 @@ function makeCore(DATA) {
     // カタカナの Leica のレンズの名前・DR、Pentax の DA★・FA★、Tamron の Di II・Di III の印（appraise._tokens と同じ。2026-12-03）
     const nf = String(s).normalize("NFKC");
     for (const [kana, word] of Object.entries(LEICA_KANA)) if (nf.includes(kana)) out.add(word);
+    if (/(?<![新])旧(?!\s*(?:ロゴ|箱|パッケージ))/.test(nf)) out.add("kyu");   // appraise._tokens と同じ（minoltaGConflict が見る）
     for (const m of nf.matchAll(PENTAX_STAR_RE)) out.add(m[1].toLowerCase() + "*");
     if (LEICA_NOT_DR_RE.test(nf)) out.add("dr-not");
     if (TAMRON_RE.test(nf)) for (const m of nf.matchAll(TAMRON_DI_RE)) out.add("di-" + m[1].toLowerCase());
@@ -1202,6 +1209,8 @@ function makeCore(DATA) {
     const qc = [...codeWords(qt)];   // 型の語が1つも記録に無い時だけ（appraise.model_word_conflict）
     return qc.length > 0 && !qc.some((t) => rFlat.has(t));
   }
+  const RANGEFINDER_Q = new RegExp(C.rangefinder || "(?!)", "i"), SLR_MOUNTS = new Set(C.slrMounts || []);
+  const CONTAX_BODY_Q = new RegExp(C.contaxBody || "(?!)", "i"), CONTAX_BODY_WORDS = new Set(C.contaxBodyWords || []);
   function matchRefs(query, refs) {
     const qt = tokensOf(query);
     if (!qt.size) return [];
@@ -1213,6 +1222,7 @@ function makeCore(DATA) {
     // ボディ＋レンズの組の出品にはレンズ単品の記録を当てない（appraise.match_sales の qbody と同じ。2026-12-07）
     const setBodyPart = (part) => { const p = String(part || "").replace(/#\S+/g, " "); return !lensy(tokensOf(p)) && !ACCESSORY_RE.test(p) && /[A-Za-z]\d|\d[A-Za-z]/.test(p); };
     const qBody = qSet && setPartsLoose(query).some(setBodyPart);
+    const qRf = RANGEFINDER_Q.test(query), qCxBody = qmm && qt.has("contax") && CONTAX_BODY_Q.test(normTitle(query));   // appraise.match_sales の qrf・qcxbody
     let scored = [];
     const soft = [];   // 出品に型の語が無く、記録に書き忘れのある型の語がある物（appraise.match_sales と同じ）
     for (const r of refs) {
@@ -1228,6 +1238,8 @@ function makeCore(DATA) {
       if (r.finder === undefined) r.finder = FINDER_REC_RE.test(r.title || "");
       if (r.finder && !qFinder) continue;   // 外付けのファインダーの記録は、ファインダーでない出品に当てない（appraise.FINDER_REC_RE。2026-12-07 Mamiya 50mm finder）   // ワインダー・モータードライブ・「〜用」のファインダー／マガジンの単品は、片方だけが付属品なら当てない
       if ((qCam || qCompact) && bareLensRecord(rt)) continue;   // 機種名の無い記録は、カメラ本体の出品に当てない（コンパクトの語でも。2026-12-08）
+      if (qRf && [...rt].some((t) => SLR_MOUNTS.has(t)) && ![...qt].some((t) => SLR_MOUNTS.has(t))) continue;   // レンジファインダーに一眼レフ用レンズの記録（2026-12-09）
+      if (qCxBody && lensy(rt) && ![...rt].some((t) => CONTAX_BODY_WORDS.has(t))) continue;   // Contax のボディ＋レンズにレンズ単品の記録（2026-12-09）
       if (qSet && qMf && !r.setBody) continue;   // 中判のボディ＋レンズの組には、レンズだけ・ボディだけの記録を当てない
       if (qBody && !r.setBody && lensy(rt)) continue;
       // ボディ＋レンズの組の売値は単品に当てない。ボディの名前が全部この商品名にある（レンズ一体のコンパクト）ときだけ当てる（appraise.set_body_words。2026-12-01）
@@ -1501,7 +1513,15 @@ function makeCore(DATA) {
     if (o.soft) return [];
     return o.filter((r) => r.price != null && /販売実績|^頒布会/.test(r.source || "")).sort((a, b) => b.price - a.price).slice(0, 2);
   }
+  // 型の語の無い相場メモは、型の名前（Summar・Planar など）のある出品に当てない（appraise.memo_name_gap。2026-12-09）
+  const MEMO_HOME = C.memoNameHome || {};
+  const lensNamesOf = (ts) => new Set([...ts].flatMap((t) => t.split("-")).filter((p) => Object.prototype.hasOwnProperty.call(MEMO_HOME, p)));
+  const memoNameGap = (qt, rt) => { const qn = lensNamesOf(qt), rn = lensNamesOf(rt);
+    const need = [...qn].filter((n) => !MEMO_HOME[n].some((w) => rt.has(w)));
+    return need.length > 0 && !need.some((n) => rn.has(n)) && ![...qn].some((n) => rn.has(n)); };
   function matchPreferMemo(query, memoRefsList, otherRefs) {
+    const qt0 = tokensOf(query || "");
+    memoRefsList = (memoRefsList || []).filter((r) => !memoNameGap(qt0, new Set(r.tokens || tokensOf(r.title || ""))));
     const m = matchRefs(query, memoRefsList);
     if (m.length && m.soft) {   // 相場メモが別の型だけなら、型の無い売れた記録を先に使う（appraise.match_prefer_memo）
       const o = matchRefs(query, otherRefs);
