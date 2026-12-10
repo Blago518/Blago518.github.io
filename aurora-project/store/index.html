@@ -933,7 +933,7 @@ function parsePrice(s) { const n = Number(String(s).normalize("NFKC").replace(/[
 // つづりを少し直すときは値札を残す
 let nameFresh = false;
 $("name").addEventListener("focus", () => renderSugg());
-$("name").addEventListener("blur", () => setTimeout(() => { $("sugg").hidden = true; }, 200));
+$("name").addEventListener("blur", () => { remember(); setTimeout(() => { if (document.activeElement !== $("name")) $("sugg").hidden = true; }, 200); });
 $("name").addEventListener("input", () => {
   if (!$("name").value.trim() && $("price").value) $("price").value = "";
   queryTouched = false; catSel = "auto"; pick = { rank: null, note: "", sold: null }; clearSold(); look(); autoLogTyped(); renderSugg(); saveDraft();
@@ -953,13 +953,13 @@ function buildSugg() {
 function renderSugg() {
   const box = $("sugg"), q = $("name").value.trim();
   const words = q.split(/\s+/).map(nz).filter(Boolean);
-  if (!DATA || !words.length || nz(q).length < 2) { box.hidden = true; return; }
-  const mine0 = lsGet(LS_HIST, []).map((x) => ({ label: x.name, k: nz(x.name), tag: "最近" }))
-    .concat(Object.entries(lsGet(LS_MEMO, {})).map(([k, m]) => ({ label: m.n || k, k: nz(m.n || k), tag: "登録済み" })));
-  const mine = mine0.slice().sort((a, b) => (b.tag === "登録済み") - (a.tag === "登録済み"));
+  if (!words.length || nz(q).length < 2) { box.hidden = true; return; }
+  // 前に調べた物（この iPhone の履歴・新しい順）を一番上に。相場データがまだ無くても出す（2026-12-10 オーナー「過去に入力した履歴から候補を」）
+  const hist = histList().map((x) => ({ label: x.name, k: nz(x.name), tag: "前に調べた" }));
+  const memo = Object.entries(lsGet(LS_MEMO, {}) || {}).map(([k, m]) => ({ label: (m && m.n) || k, k: nz((m && m.n) || k), tag: "登録済み" }));
   const hit = (c) => words.every((w) => c.k.includes(w)) && c.k !== nz(q);
   const list = [], seen = new Set();
-  for (const c of mine.concat(SUGG)) { if (list.length >= 6) break; if (seen.has(c.k) || !hit(c)) continue; seen.add(c.k); list.push(c); }
+  for (const c of hist.concat(memo, DATA ? SUGG : [])) { if (list.length >= 6) break; if (seen.has(c.k) || !hit(c)) continue; seen.add(c.k); list.push(c); }
   box.innerHTML = list.map((c, i) => `<button type="button" data-sg="${i}"><span>${esc(c.label)}</span><span class="s">${esc(c.tag || "")}</span></button>`).join("");
   box.hidden = !list.length;
   box.onclick = (e) => {
@@ -1007,21 +1007,25 @@ $("query").addEventListener("input", () => { queryTouched = true; updateLinks();
 $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.target.blur(); remember(); } });
 for (const id of ["lSold", "lNow", "lPr"]) $(id).addEventListener("click", remember);
 
+// 調べた商品名の履歴（この iPhone の storeHist）。新しい順・同じ名前（大文字小文字・全角・区切りの違いも同じ）は1つ・最大200件。
+// 入力の候補と下の「履歴」に使う。読めない・書けない時（プライベート表示など）は空のまま動く
+const HIST_MAX = 200;
+function histList() { const h = lsGet(LS_HIST, []); return Array.isArray(h) ? h.filter((x) => x && typeof x.name === "string" && x.name.trim()) : []; }
 function remember() {
   const name = $("name").value.trim();
-  if (!name) return;
-  const h = lsGet(LS_HIST, []).filter((x) => x.name !== name);
+  if (nz(name).length < 2) return;
+  const h = histList().filter((x) => nz(x.name) !== nz(name));
   h.unshift({ name, price: $("price").value, t: new Date().toLocaleDateString("ja-JP") });
-  lsSet(LS_HIST, h.slice(0, 20)); renderHist();
+  lsSet(LS_HIST, h.slice(0, HIST_MAX)); renderHist();
 }
 function renderHist() {
-  const h = lsGet(LS_HIST, []);
+  const h = histList().slice(0, 20);
   $("hist").innerHTML = h.length ? h.map((x, i) => `<div class="hist"><span>${esc(x.name)}${x.price ? ` <span class="s">${esc(x.price)}円</span>` : ""}</span><button data-i="${i}">開く</button></div>`).join("")
     : `<div class="empty">まだありません</div>`;
 }
 $("hist").onclick = (e) => {
   const i = e.target.dataset.i; if (i == null) return;
-  const x = lsGet(LS_HIST, [])[i];
+  const x = histList()[i]; if (!x) return;
   setInput(x.name, x.price);
 };
 function setInput(name, price, note) {
