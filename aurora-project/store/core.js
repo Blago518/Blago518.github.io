@@ -1513,6 +1513,18 @@ function makeCore(DATA) {
     if (o.soft) return [];
     return o.filter((r) => r.price != null && /販売実績|^頒布会/.test(r.source || "")).sort((a, b) => b.price - a.price).slice(0, 2);
   }
+  // 相場メモより後の日付で、メモより高く売れた同じ型の記録（自分の販売・Chatwork・頒布会）の印（2026-12-09 ゼニガメの案）。
+  // 照らし方は keptSold と同じ（別の型だけなら出さない）。いちばん新しい1件（同じ日なら高い方）。表示だけで、メモの額・判定・上限は変えない。
+  // このブラウザで直したメモ（local）は直した日（t）を日付にする。appraise.memo_newer_sold と同じ
+  function memoNewerSold(memo, query, otherRefs) {
+    const md = memo && (memo.d || (memo.t ? new Date(memo.t + 9 * 3600e3).toISOString().slice(0, 10) : ""));
+    if (!md || memo.price == null) return null;
+    const o = matchRefs(query, otherRefs);
+    if (o.soft) return null;
+    const hit = o.filter((r) => r.price != null && /販売実績|^頒布会/.test(r.source || "") && String(r.d || "") > md && r.price > memo.price);
+    if (!hit.length) return null;
+    return hit.reduce((a, b) => (String(b.d) > String(a.d) || (b.d === a.d && b.price > a.price) ? b : a));
+  }
   // 型の語の無い相場メモは、型の名前（Summar・Planar など）のある出品に当てない（appraise.memo_name_gap。2026-12-09）
   const MEMO_HOME = C.memoNameHome || {};
   const lensNamesOf = (ts) => new Set([...ts].flatMap((t) => t.split("-")).filter((p) => Object.prototype.hasOwnProperty.call(MEMO_HOME, p)));
@@ -1531,6 +1543,7 @@ function makeCore(DATA) {
     const out = newestMemo(m);
     if (m.soft) out.soft = true;
     out.sold = keptSold(query, otherRefs);
+    out.newer = memoNewerSold(out[0], query, otherRefs);
     return out;
   }
 
