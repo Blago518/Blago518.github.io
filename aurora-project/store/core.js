@@ -421,6 +421,8 @@ function makeCore(DATA) {
     if (differ([...lensNamesOf(qt)], [...lensNamesOf(rt)])) return true;   // 両方に型の名前があって違う（appraise.lens_variant_conflict。2026-12-09）
     const tele = (ts) => ts.has("tele") || ts.has("tele-elmarit");
     if (qn.includes("elmarit") && rn.includes("elmarit") && tele(qt) !== tele(rt)) return true;   // Tele-Elmarit と Elmarit
+    { const cr = ["collapsible", "rigid"], a = cr.filter((w) => qt.has(w)), b = cr.filter((w) => rt.has(w));   // 沈胴と固定鏡胴（2026-12-10。appraise.lens_variant_conflict）
+      if ((qt.has("leica") || qt.has("leitz") || rt.has("leica") || rt.has("leitz")) && a.length && b.length && !a.some((w) => b.includes(w))) return true; }
     const dq = leicaDr(qt), dr = leicaDr(rt);
     if (dq !== dr) {
       const [dside, dnames, oside] = dq ? [qt, qn, rt] : [rt, rn, qt];  // 片方に DR があるだけでは分けない（もう片方に DR ではない版の語があるときだけ）
@@ -506,7 +508,7 @@ function makeCore(DATA) {
     for (const [kana, word] of Object.entries(LEICA_KANA)) if (nf.includes(kana)) out.add(word);
     if (/(?<![新])旧(?!\s*(?:ロゴ|箱|パッケージ))/.test(nf)) out.add("kyu");   // appraise._tokens と同じ（minoltaGConflict が見る）
     for (const m of nf.matchAll(PENTAX_STAR_RE)) out.add(m[1].toLowerCase() + "*");
-    if (LEICA_NOT_DR_RE.test(nf)) out.add("dr-not");
+    if (LEICA_NOT_DR_RE.test(nf)) { out.add("dr-not"); if (/沈胴|沈鏡胴/.test(nf)) out.add("collapsible"); if (/固定鏡[胴筒]/.test(nf)) out.add("rigid"); }   // 沈胴と固定鏡胴は別の型（2026-12-10）
     if (TAMRON_RE.test(nf)) for (const m of nf.matchAll(TAMRON_DI_RE)) out.add("di-" + m[1].toLowerCase());
     // Nikon のチタン（F3/T・F2 Titan・FM2/T）は「チタン」と書いた物と型の字で書いた物を同じ語の組にそろえる（appraise._tokens。2026-12-03）
     for (const base of ["f3", "f2", "fm2"]) {
