@@ -418,6 +418,9 @@ function makeCore(DATA) {
     const qn = leicaNames(qt), rn = leicaNames(rt);
     if (differ(qn, rn)) return true;
     if (takumarConflict(qt, rt) || minoltaGConflict(qt, rt)) return true;
+    if (differ([...lensNamesOf(qt)], [...lensNamesOf(rt)])) return true;   // 両方に型の名前があって違う（appraise.lens_variant_conflict。2026-12-09）
+    const tele = (ts) => ts.has("tele") || ts.has("tele-elmarit");
+    if (qn.includes("elmarit") && rn.includes("elmarit") && tele(qt) !== tele(rt)) return true;   // Tele-Elmarit と Elmarit
     const dq = leicaDr(qt), dr = leicaDr(rt);
     if (dq !== dr) {
       const [dside, dnames, oside] = dq ? [qt, qn, rt] : [rt, rn, qt];  // 片方に DR があるだけでは分けない（もう片方に DR ではない版の語があるときだけ）
@@ -553,9 +556,10 @@ function makeCore(DATA) {
     // レンズの書き忘れのある型（Nikon の Ai改・Minolta AF 85mm F1.4 の G。appraise.body_type_conflict と同じ）
     // Sigma の Contemporary と Sports の両方がある機種（appraise.SIGMA_CS_BOTH）も同じ扱い
     const sig = qt.has("sigma") && rt.has("sigma") && SIGMA_CS_BOTH.some((sp) => specIn(sp, qt, rt));
-    for (const [on, word] of [[nikonLens(qt) || nikonLens(rt), "aikai"], [minoltaGLens(qt) && minoltaGLens(rt), "g"], [sig, "contemporary"], [sig, "sports"]]) {
+    const drOn = qt.has("summicron") && rt.has("summicron");   // Leica Summicron の DR（appraise.body_type_conflict。2026-12-09）
+    for (const [on, word] of [[nikonLens(qt) || nikonLens(rt), "aikai"], [minoltaGLens(qt) && minoltaGLens(rt), "g"], [sig, "contemporary"], [sig, "sports"], [drOn, "dr"]]) {
       if (on && qt.has(word) !== rt.has(word)) {
-        if (qt.has(word)) return "hard";
+        if (qt.has(word)) { if (word === "dr") continue; return "hard"; }
         out = "soft";
       }
     }
@@ -1259,7 +1263,8 @@ function makeCore(DATA) {
       // 実績側の英字の語（メーカー・レンズ銘など）が1つも無ければ別物（YASHICA 35mm 2.8 に ALPA 35mm 2.8 が当たっていた）
       if (![...rt].some((t) => !/\d/.test(t) && !COLORS.has(t) && !MARK_TOKENS.includes(t) && qt.has(t))) continue;
       // 型の無い出品に、書き忘れのある型の記録（soft）: その型の語は「そろうこと」と重なりの割合に数えない（appraise.match_sales）
-      const isSoft = bodyTypeConflict(qt, rt) === "soft", m3 = mount3OneSided(qt, rt), skip = (t) => WEAK_TOKENS.has(t) || (isSoft && SOFT_TOKENS.has(t)) || (m3 && MOUNT3_SKIP.has(t));
+      const lm1 = !!leicaMountOf(rt) && !leicaMountOf(qt);   // Leica のマウントは記録にだけ書いてあれば数えない（appraise.match_sales と同じ。2026-12-09）
+      const isSoft = bodyTypeConflict(qt, rt) === "soft", m3 = mount3OneSided(qt, rt), skip = (t) => WEAK_TOKENS.has(t) || (isSoft && SOFT_TOKENS.has(t)) || (m3 && MOUNT3_SKIP.has(t)) || (lm1 && !!(MOUNTS.leica || {})[t]);
       const digits = new Set([...rt].filter((t) => /\d/.test(t) && !skip(t)));
       if (!sub(digits, qt)) continue;
       if (!digits.size) {
@@ -1653,7 +1658,8 @@ function makeCore(DATA) {
   // 組のはっきりした区切りがあり、中身が2つ以上（appraise.is_set_title と同じ。「・」「/」「()」は1つの名前の中にも出るので数えない）
   const SET_MARK_RE = /[＋+＆、]|(?<!\d),|,(?!\d)|&(?!\s*shoot)|\sと\s|\s(?:and|with)\s|セット|キット|\bkit\b/i;
   // 組の区切りに見えて組ではない「＋」（appraise.SET_CLEAN_RES と同じ）
-  const SET_CLEAN_RES = [/\[[^\]]*\]/g, /(?<=[A-Za-z])\++\d*(?=\s|$)/g, /\+\s*(?:hood|cap|caps|case|strap|filter|box|manual)\b/gi];
+  const SET_CLEAN_RES = [/\[[^\]]*\]/g, /(?<=[A-Za-z])\++\d*(?=\s|$)/g, /\+\s*(?:hood|cap|caps|case|strap|filter|box|manual)\b/gi,
+    /(?:\bwith|(?<![A-Za-z])w\/)\s*(?:box|hood|cap|caps|case|strap|filter|manual)\b/gi];   // 「Lens With Box」も付属品（2026-12-09）
   const FINDER_REC_RE = /(?<!range)(?<!range )(?<!range-)(?<!\bae)(?<!\bae )(?<!\bae-)\b(?:view\s*)?finder\b/i, FINDER_Q_RE = /(?<!レンジ)(?<!レンジ )(?<!AE)(?<!AE )(?<!AE-)ファインダー|(?<!range)(?<!range )(?<!range-)(?<!\bae)(?<!\bae )(?<!\bae-)\b(?:view\s*)?finder\b/i;   // appraise.FINDER_REC_RE・FINDER_Q_RE
   function setPartsLoose(title) {  // appraise._set_parts_loose と同じ
     let t = normTitle(title || "");
