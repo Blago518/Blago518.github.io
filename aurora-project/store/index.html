@@ -1643,6 +1643,19 @@ function bidEvidence(i) {
   return ev > 1 && r && r.ck && r.ck.own ? 1 : ev;
 }
 function bidOrder(a, b) { return bidEvidence(a) - bidEvidence(b) || (bidMax(b) || 0) - (bidMax(a) || 0); }
+// 同じ機種の出品は1枚に（2026-12-10 オーナー「同じ型番しかないんだが？これで50件稼ぐなよ」。パソコンの「同じ機種 あと◯件」と同じ）:
+// 同じ機種（modelKey の比べる語を並べ替えた物）の中で、勝ちやすさ×利益がいちばん上の1枚を、その機種のいちばん上の場所に出す。表示だけ（判定・上限額は同じ）
+const LS_BIDSAME = "aurora_bid_same_v1";
+const sameKeyOf = (i) => [...new Set(String((core.modelKey(i.title || "") || [])[1] || "").split(/\s+/).filter(Boolean))].sort().join(" ");
+const winRateOf = (i) => { const m = /(\d+)%/.exec(i.win || ""); return m ? +m[1] / 100 : 0.2; };
+function sameLeads(rows) {
+  const by = new Map();
+  rows.forEach((i) => { const k = sameKeyOf(i) || "id:" + i.id; if (!by.has(k)) by.set(k, []); by.get(k).push(i); });
+  const out = [], seen = new Set(), sc = (i) => winRateOf(i) * Math.max(0, i.profit || 0);
+  for (const i of rows) { const k = sameKeyOf(i) || "id:" + i.id; if (seen.has(k)) continue; seen.add(k);
+    const g = by.get(k), lead = g.reduce((a, b) => (sc(b) > sc(a) ? b : a), g[0]); out.push({ key: k, lead, rest: g.filter((x) => x !== lead) }); }
+  return out;
+}
 function renderBids() {
   const B = DATA && DATA.bids, now = Date.now();
   renderBidBar();
@@ -1672,6 +1685,17 @@ function renderBids() {
     return (seenList.length ? `<button class="seenfold" type="button" data-fold="${key}" aria-expanded="${open}">✓ 確認済み ${seenList.length}件<span>${open ? "たたむ ▴" : "開く ▾"}</span></button>` + (open ? seenList.map(card).join("") : "") : "")
       + todo.map(card).join("");
   };
+  const sameOpen = lsGet(LS_BIDSAME, {});
+  const frameSame = (key, leads, inst) => {   // 根拠の組・即決の枠の中: 代わりの1枚と「同じ機種 あと◯件」（確認済みのたたみは frame と同じ）
+    const restOf = new Map(leads.map((g) => [g.lead.id, g]));
+    const card = (i) => { const g = restOf.get(i.id); let h = bidCard(i, B, done, now, i._tag, inst);
+      if (g && g.rest.length) { const on = !!sameOpen[g.key];
+        h += `<button class="seenfold samemodel" type="button" data-samemodel="${esc(g.key)}" aria-expanded="${on}">同じ機種 あと${g.rest.length}件<span>${on ? "たたむ ▴" : "開く ▾"}</span></button>` + (on ? g.rest.map((r) => bidCard(r, B, done, now, r._tag, inst)).join("") : ""); }
+      return h; };
+    const L = leads.map((g) => g.lead), todo = L.filter((i) => !seenMap[i.id]), seenList = L.filter((i) => seenMap[i.id]), open = !!seenOpen[key];
+    return (seenList.length ? `<button class="seenfold" type="button" data-fold="${key}" aria-expanded="${open}">✓ 確認済み ${seenList.length}件<span>${open ? "たたむ ▴" : "開く ▾"}</span></button>` + (open ? seenList.map(card).join("") : "") : "")
+      + todo.map(card).join("");
+  };
   // 予約済み（一番上・たたんで出す）。今の候補に無い予約（別の朝の候補・スマホで調べた物）も簡単な行で出す（パソコンの「入札済み」と同じ。2026-12-03）
   const others = doneOthers(done, lsGet(LS_BIDDONEINFO, {}), new Set(liveAll.map((i) => i.id)), now);
   const nDone = doneList.length + others.length;
@@ -1682,8 +1706,9 @@ function renderBids() {
   const gap = (i) => (bidMax(i) || 0) - (i.buyNow || 0);   // パソコンの instant の並び（上限額 − 即決価格 の大きい順）→ instantOrder（推奨 → 札なし → 見送り）
   const instRows = instant.slice().sort((a, b) => gap(b) - gap(a)).map((i, k) => ({ i, k })).sort((a, b) => pkRank(a.i) - pkRank(b.i) || a.k - b.k).map((x) => x.i);
   const nPick = instRows.filter((i) => pkRank(i) === 0).length;
-  const instFold = instRows.length ? `<button class="seenfold instfold" type="button" data-instfold="1" aria-expanded="${instOpen}">即決で買える ${instRows.length}件${nPick ? `（推奨 ${nPick}件）` : ""}<span>${instOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
-    + (instOpen ? frame("inst", instRows, true) : "") : "";
+  const instLeads = sameLeads(instRows), instModels = instLeads.length;   // 同じ機種は1枚（2026-12-10。パソコンと同じ）
+  const instFold = instRows.length ? `<button class="seenfold instfold" type="button" data-instfold="1" aria-expanded="${instOpen}">即決で買える ${instModels}機種（出品 ${instRows.length}件）${nPick ? `（推奨 ${nPick}件）` : ""}<span>${instOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
+    + (instOpen ? frameSame("inst", instLeads, true) : "") : "";
   // おすすめの入札（パソコンの details.rec と同じ見出し）。中は根拠の組ごとに区切りの1行（パソコンと同じ言葉「◯ 件 ― 上限額の高い順」）、
   // その下に評価やや低い・外した候補（パソコンも同じ枠の中の一番下）
   const unt = list.filter((i) => i.untested), main = list.filter((i) => !i.untested && !bidLow(i));   // 動作未確認（素人の出品）は別の枠（2026-12-07）。並びは同じ
@@ -1691,9 +1716,9 @@ function renderBids() {
   const groups = !main.length ? (low.length || unt.length ? "" : `<div class="empty">今の時点で入札できるおすすめはありません（終わった出品は外しています）</div>`) : !list.length ? `<div class="empty">今の時点で入札できるおすすめはありません（終わった出品は外しています）</div>`
     : (() => {   // 組を押すとたたむ・［次の組へ ↓］で次の組の頭へ（2026-12-03 オーナー「売れた記録あり、などのカテゴリも折り畳めるように。単価が低くなったら、相場メモだけなど次のカテゴリに簡単にいけるように」。パソコンと同じ）
         const shut = lsGet(LS_BIDGRP, {}), evs = [0, 1, 2].filter((ev) => main.some((i) => evGroup(i) === ev));
-        return evs.map((ev, n) => { const rows = main.filter((i) => evGroup(i) === ev), closed = !!shut["ev" + ev], nx = evs[n + 1];
-          return `<div class="grp" data-grp="${ev}" id="grp-ev${ev}"><button class="grpfold" type="button" data-grpfold="ev${ev}" aria-expanded="${!closed}">${closed ? "▸" : "▾"} ${EV_NAMES[ev]} ${rows.length}件 ― 上限額の高い順</button>`
-            + (nx === undefined ? "" : `<button class="grpnext" type="button" data-grpnext="ev${nx}">次の組へ ↓</button>`) + `</div>` + (closed ? "" : frame("ev" + ev, rows)); }).join(""); })();
+        return evs.map((ev, n) => { const rows = main.filter((i) => evGroup(i) === ev), leads = sameLeads(rows), closed = !!shut["ev" + ev], nx = evs[n + 1];
+          return `<div class="grp" data-grp="${ev}" id="grp-ev${ev}"><button class="grpfold" type="button" data-grpfold="ev${ev}" aria-expanded="${!closed}">${closed ? "▸" : "▾"} ${EV_NAMES[ev]} ${leads.length}件 ― 上限額の高い順</button>`
+            + (nx === undefined ? "" : `<button class="grpnext" type="button" data-grpnext="ev${nx}">次の組へ ↓</button>`) + `</div>` + (closed ? "" : frameSame("ev" + ev, leads)); }).join(""); })();
   const downFold = down.length ? `<button class="seenfold downfold" type="button" data-downfold="1" aria-expanded="${downOpen}">外した候補 ${down.length}件 ― 判定・上限額はそのまま<span>${downOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
     + (downOpen ? frame("down", down.slice().sort(bidOrder)) : "") : "";
   const lowOpen = lsGet(LS_BIDLOW, false);
@@ -1888,6 +1913,8 @@ $("bidList").onclick = (e) => {
   if (fd) { seenOpen[fd.dataset.fold] = !seenOpen[fd.dataset.fold]; renderBids(); return; }
   if (e.target.closest("[data-downfold]")) { downOpen = !downOpen; renderBids(); return; }
   if (e.target.closest("[data-donefold]")) { doneOpen = !doneOpen; renderBids(); return; }
+  const sm = e.target.closest("[data-samemodel]");
+  if (sm) { const m = lsGet(LS_BIDSAME, {}), k = sm.dataset.samemodel; if (m[k]) delete m[k]; else m[k] = true; lsSet(LS_BIDSAME, m); renderBids(); return; }
   const ud = e.target.closest("[data-undone]");
   if (ud) {   // 今の候補に無い予約の取り消し（記録は残し、予約済みから外す）
     const done = lsGet(LS_BIDDONE, {}), info = lsGet(LS_BIDDONEINFO, {}), x = info[ud.dataset.undone] || {};
