@@ -30,8 +30,14 @@ async function decryptStore(text, pass) {
   return JSON.parse(await new Response(stream).text());
 }
 
-async function fetchStore(cfg) {
-  const res = await fetch(cfg.url + (cfg.url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+async function fetchStore(cfg, timeoutMs) {
+  // timeoutMs: 電波が弱い時に待ち続けない（前のデータで使い続ける。2026-12-15）
+  const ac = typeof AbortController !== "undefined" && timeoutMs ? new AbortController() : null;
+  const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
+  let res;
+  try { res = await fetch(cfg.url + (cfg.url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store", signal: ac ? ac.signal : undefined }); }
+  catch (e) { throw new Error(e && e.name === "AbortError" ? "電波が弱く " + Math.round(timeoutMs / 1000) + "秒で読めませんでした" : (e && e.message) || String(e)); }
+  finally { if (timer) clearTimeout(timer); }
   if (!res.ok) throw new Error("配信先を読めません（" + res.status + "）");
   return decryptStore(await res.text(), cfg.pass);
 }

@@ -76,6 +76,21 @@ details{margin-top:10px}summary{font-weight:700;font-size:13px;color:var(--ok);c
 .rec .buy{font-size:14px;margin:4px 0 6px 30px}.rec .buy strong{font-size:17px;color:var(--good)}
 .rec .links{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:6px;margin-left:30px}
 .grp{margin:14px 0 2px;padding:6px 10px;border-radius:8px;background:var(--line);font-size:14px;color:var(--ink,inherit)}.grp:first-child{margin-top:0}.grp.setgrp{margin-top:22px;background:#fff3d6;color:#6b4e00;border:1px dashed #e0b85a}
+.recctl input{font-size:16px;padding:10px 12px}
+.ctlrow{display:flex;align-items:center;gap:8px;margin-top:8px}.ctlrow .l{flex:none;width:52px;font-size:12px;font-weight:700;color:var(--sub)}
+.ctlrow .chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;flex:1;min-width:0}.ctlrow .chips::-webkit-scrollbar{display:none}
+.ctlrow .chip{flex:none;padding:7px 11px;font-size:13px}
+.rcat{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.rcathead{display:flex;align-items:center;gap:8px;width:100%;min-height:50px;padding:10px 12px;border:0;background:var(--soft);color:var(--ink);font-size:16px;font-weight:800;text-align:left}
+.rcathead .c{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}.rcathead .c b{font-size:18px}
+.rcatbody{padding:0 12px 6px}
+.rsub{margin:12px 0 0;padding:5px 10px;border-radius:8px;background:var(--line);font-size:13px;font-weight:700}
+.rsub.memo{background:#e6eefc}.rsub.est{background:#f3ecdc}.rsub.nohist{background:#fff3d6;color:#6b4e00}
+.rec .tag{font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3d6;color:#6b4e00;margin-left:4px;white-space:nowrap}
+.rec .chk2{font-size:14px;font-weight:800;color:var(--warn)}
+.recmore{display:block;width:100%;margin:10px 0 4px;min-height:44px;border:0;border-radius:10px;background:var(--soft);color:#14415a;font-size:14px;font-weight:800}
+#toTop{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:6;min-height:48px;padding:0 18px;border:0;border-radius:99px;background:var(--navy);color:#fff;font-size:15px;font-weight:800;box-shadow:0 4px 14px #0004}
+#rec .rec .links .mini{min-height:42px;display:flex;align-items:center;justify-content:center;font-size:13px}
 .mini.off{opacity:.4;pointer-events:none}.mini{font-size:12px;font-weight:700;border-radius:8px;padding:8px 4px;text-align:center;text-decoration:none;background:var(--soft);color:#14415a;border:0}
 .mini.main{background:var(--blue);color:#fff}
 .sugg{border:1px solid var(--line);border-radius:10px;margin-top:4px;overflow:hidden;background:var(--card)}
@@ -168,7 +183,7 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
     <button role="tab" data-tab="rec" aria-selected="false">おすすめ</button>
     <button role="tab" data-tab="sweet" aria-selected="false">狙い目</button>
     <button role="tab" data-tab="calc" aria-selected="false">計算</button>
-    <button role="tab" data-tab="bid" aria-selected="false">入札</button>
+    <button role="tab" data-tab="bid" aria-selected="false" hidden>入札</button>
     <button role="tab" data-tab="shop" aria-selected="false">お店</button>
     <button role="tab" data-tab="set" aria-selected="false">設定</button>
   </nav>
@@ -263,26 +278,31 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
   <div class="card" id="bidList"><div class="empty">設定タブでデータを読み込んでください</div></div>
 </section>
 <section id="rec" hidden>
-  <div class="card">
-    <h2>種類</h2>
-    <div class="chips" id="kindChips">
-      <button class="chip" data-kind="mf" aria-pressed="true">MF</button>
+  <div class="card recctl">
+    <input id="recQ" type="search" placeholder="おすすめの中を探す（例: FM2・50mm）" autocomplete="off" enterkeyhint="search" aria-label="おすすめの中を探す">
+    <div class="ctlrow"><span class="l">並び</span><div class="chips" id="sortChips">
+      <button class="chip" data-rsort="max" aria-pressed="true">上限の高い順</button>
+      <button class="chip" data-rsort="profit" aria-pressed="false">利益の高い順</button>
+      <button class="chip" data-rsort="brand" aria-pressed="false">メーカー順</button>
+    </div></div>
+    <div class="ctlrow"><span class="l">種類</span><div class="chips" id="kindChips">
+      <button class="chip" data-kind="all" aria-pressed="true">すべて</button>
+      <button class="chip" data-kind="mf" aria-pressed="false">MF</button>
       <button class="chip" data-kind="film" aria-pressed="false">Film</button>
       <button class="chip" data-kind="af" aria-pressed="false">AF</button>
       <button class="chip" data-kind="digital" aria-pressed="false">Digital</button>
-    </div>
-    <h2 class="mt">メーカー</h2>
-    <div class="chips" id="brandChips"></div>
-    <h2 class="mt">値段</h2>
-    <div class="chips" id="highChips">
-      <button class="chip" data-high="1" aria-pressed="true">高い物だけ（商品代$250以上）</button>
-      <button class="chip" data-high="0" aria-pressed="false">すべて</button>
-    </div>
+    </div></div>
+    <div class="ctlrow"><span class="l">値段</span><div class="chips" id="highChips">
+      <button class="chip" data-val="120" aria-pressed="true">$120以上</button>
+      <button class="chip" data-val="250" aria-pressed="false">$250以上</button>
+      <button class="chip" data-val="all" aria-pressed="false">すべて</button>
+    </div></div>
+    <div class="ctlrow"><span class="l">メーカー</span><div class="chips scrollx" id="brandChips"></div></div>
   </div>
   <div class="card">
     <h2 id="recTitle">おすすめ</h2>
     <div id="recList"><div class="empty">設定タブでデータを読み込んでください</div></div>
-    <p class="s">シリーズごとに、一眼レフを先・8mm・シネを最後に表示。シリーズの中は型の順（F2 → F3）。出す20品は「高い物だけ」は1件の利益が大きい物、「すべて」は過去の平均利益 × 販売回数の大きい物。緑の金額＝税込でこの値段以下なら、利益2,000円以上かつ利益率8%以上（売値$99以下は4,000円以上）（国内送料0円で計算）。</p>
+    <p class="s">見出しの数＝根拠あり（履歴なし）。根拠あり＝売れた記録か相場メモがある機種で、緑の金額は税込でこの値段以下なら利益の基準に届く上限（国内送料0円で計算・判定は「調べる」と同じ）。履歴なし＝今朝の候補で型は決まるが、売れた記録も相場メモも無い機種（上限は出さない・Sold を見て「調べる」で登録）。$は送料別の商品代。</p>
   </div>
 </section>
 
@@ -354,10 +374,11 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
 </main>
 
 <div id="toast"></div>
+<button id="toTop" type="button" hidden aria-label="一番上へ">↑ 上へ</button>
 <div id="bidBar" class="bidbar" hidden></div>
 <script>
   // アプリの版（直したら上げる）。?r= 付きで開くと、iPhone や GitHub Pages に残った古いファイルを使わない
-  var APP_VERSION = "2026.11.26.9";
+  var APP_VERSION = "2026.12.15.2";
   var R = new URLSearchParams(location.search).get("r") || APP_VERSION;
   document.write('<script src="core.js?r=' + R + '"><\/script><script src="sync.js?r=' + R + '"><\/script><script src="shops.js?r=' + R + '"><\/script>');
 </script>
@@ -392,8 +413,9 @@ function useData(d) {
   const sales = d.refs.filter((r) => r.tier <= 1).length;
   $("dataSt").textContent = `データ ${d.built}`;
   $("dataInfo").innerHTML = `作成 ${esc(d.built)}／相場 ${d.refs.length.toLocaleString()}件（うち販売実績 ${sales.toLocaleString()}件）／おすすめ候補 ${d.recs.length}機種／為替 1ドル=${d.cfg.fx}円`;
-  buildSugg(); restoreDraft();
-  renderBrands(); renderRecs(); renderSweet(); calcRender(); look(); flushOutbox(); renderToday(); renderBids();
+  SUGG = null; suggSoon(); restoreDraft();   // 商品名の候補は後で作る（開くのが遅い一番の原因だった。2026-12-15）
+  applyBidTab();   // 入札タブの一時停止（2026-12-14）。止めている間は入札タブの描画をしない
+  renderBrands(); renderRecs(); renderSweet(); calcRender(); look(); flushOutbox(); renderToday(); if (bidTabOn()) renderBids();
   const age = (Date.now() - Date.parse(String(d.built).replace(" ", "T") + "+09:00")) / 864e5;  // 相場データが古いと気づけるように
   $("staleSt").textContent = age > 2 ? `相場データが ${Math.floor(age)}日前（${d.built}）のままです。Mac の更新が止まっていないか確認を` : "";
 }
@@ -417,10 +439,10 @@ async function autoUpdate(manual) {
   if (!cfg) { $("autoInfo").textContent = "未設定。設定すると、アプリを開くたびに最新の相場データを自動で読み込みます（②の手作業が不要）。"; return; }
   $("autoInfo").textContent = "設定済み。最新を確認しています…";
   try {
-    const d = await fetchStore(cfg);
+    const d = await fetchStore(cfg, 12000);   // 電波が弱い時は12秒で諦め、前のデータのまま使う（2026-12-15）
     const fresh = !DATA || d.built !== DATA.built;
-    useData(d);
-    await idbSet("data", d);
+    autoUpdate.at = Date.now();
+    if (fresh) { useData(d); await idbSet("data", d); }   // 同じデータなら描き直さない（開くたびに全部を描き直していた）
     $("autoInfo").textContent = `設定済み。最新のデータ（${d.built}作成）を使っています。Mac が毎朝8:40ごろとログイン時に、販売データ・相場・入札候補を更新して届けます（このアプリは開くだけで最新になります）。`;
     $("manualBox").open = false;
     $("dataSt").textContent = `データ ${d.built}（自動）`;
@@ -428,6 +450,7 @@ async function autoUpdate(manual) {
   } catch (err) {
     $("autoInfo").textContent = `設定済み。最新を読めませんでした（${String(err.message || err).slice(0, 80)}）。` +
       (DATA ? `前回のデータ（${DATA.built}作成）を使っています。` : "前回のデータもありません。下の［保存して読み込む］を押すと理由が出ます。");
+    autoUpdate.at = Date.now() - 9 * 60e3;   // 読めなかった時は1分後に戻ってきたらもう一度
     if (manual) { $("autoMsg").className = "status err"; $("autoMsg").textContent = "読み込めませんでした: " + (err.message || err); }
   }
 }
@@ -438,7 +461,8 @@ $("autoSave").onclick = () => {
   autoUpdate(true);
 };
 // 設定コードの［解除］ボタンは置かない（APIキーの削除と同じく、誤って押すと店で使えなくなるため。2026-11-21）
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") autoUpdate(false); });
+// 戻ってきた時の確かめは10分に1回まで（店で何度もアプリを行き来するたびに、暗号を解いて描き直していた。2026-12-15）
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - (autoUpdate.at || 0) > 10 * 60e3) autoUpdate(false); });
 
 // ------------------------------------------------------------ 調べる
 // opt.note: 値札の状態の表記（美品・カビあり など）／opt.rank: 実物を見て決めたランク
@@ -648,7 +672,11 @@ $("soldReg").addEventListener("click", () => {
   $("ocrSt").className = "status"; $("ocrSt").textContent = msg;
   if (fromRec) {   // おすすめから来たときはおすすめに戻り、その機種を出す（出し直した額）
     recCtx = null; showTab("rec"); renderRecs();
-    const card = document.querySelector(`#recList [data-rec="${CSS.escape(fromRec)}"]`);
+    let card = document.querySelector(`#recList [data-rec="${CSS.escape(fromRec)}"]`);
+    for (let k = 0; !card && k < 200; k++) {   // まだ描いていない所（続きを見る）にあれば、そこまで足す
+      const m = document.querySelector("#recList [data-more]"); if (!m) break;
+      recFlush(m.dataset.more, m); card = document.querySelector(`#recList [data-rec="${CSS.escape(fromRec)}"]`);
+    }
     if (card) { card.scrollIntoView({ block: "center" }); card.classList.add("flash"); setTimeout(() => card.classList.toggle("flash", false), 1600); } else window.scrollTo({ top: 0 });
     toast("Sold を登録して金額を出し直しました");
     return;
@@ -942,14 +970,25 @@ $("price").addEventListener("input", () => { look(); autoLogTyped(); saveDraft()
 
 // ---- 候補から選ぶ（2〜3文字で、相場のある機種・最近調べた物・登録した物）。小文字・全角・つづりの区切りが違っても当たる
 const nz = (t) => String(t || "").normalize("NFKC").toLowerCase().replace(/[\s\-_.\/()・]/g, "");
-let SUGG = [];
-function buildSugg() {
+let SUGG = null, suggJob = 0;
+// 候補の一覧（相場の全部の商品名を検索語に直す）は重いので、開いた時にまとめて作らない（開くのが遅い一番の原因だった。2026-12-15「重い」）。
+// おすすめの機種名だけ先に入れ、相場の商品名は 150件ずつ空き時間に足す（打ち始めても固まらない）
+function suggSoon() {
+  const job = ++suggJob, d = DATA; if (!d) return;
   const seen = new Set(), out = [];
   const add = (label, tag) => { const k = nz(label); if (!label || seen.has(k) || k.length < 3) return; seen.add(k); out.push({ label, k, tag }); };
-  for (const r of DATA.recs || []) add(r.label, r.sales ? `販売${r.sales}回` : "");
-  for (const r of DATA.refs || []) if (r.tier <= 2) { const q = core.titleToQuery(r.title || "") || ""; add(q, core.isMemo(r) ? "相場メモ" : ""); }
+  for (const r of d.recs || []) add(r.label, r.sales ? `販売${r.sales}回` : "");
   SUGG = out;
+  const refs = (d.refs || []).filter((r) => r.tier <= 2);
+  let i = 0;
+  const step = () => {
+    if (job !== suggJob || !core) return;
+    for (const end = Math.min(i + 150, refs.length); i < end; i++) { const r = refs[i]; add(core.titleToQuery(r.title || "") || "", core.isMemo(r) ? "相場メモ" : ""); }
+    if (i < refs.length) setTimeout(step, 0); else if (document.activeElement === $("name")) renderSugg();
+  };
+  setTimeout(step, 400);
 }
+function buildSugg() { suggSoon(); }   // 前の呼び方（同じ結果。順番も同じ: おすすめ → 相場）
 function renderSugg() {
   const box = $("sugg"), q = $("name").value.trim();
   const words = q.split(/\s+/).map(nz).filter(Boolean);
@@ -959,7 +998,7 @@ function renderSugg() {
   const memo = Object.entries(lsGet(LS_MEMO, {}) || {}).map(([k, m]) => ({ label: (m && m.n) || k, k: nz((m && m.n) || k), tag: "登録済み" }));
   const hit = (c) => words.every((w) => c.k.includes(w)) && c.k !== nz(q);
   const list = [], seen = new Set();
-  for (const c of hist.concat(memo, DATA ? SUGG : [])) { if (list.length >= 6) break; if (seen.has(c.k) || !hit(c)) continue; seen.add(c.k); list.push(c); }
+  for (const c of hist.concat(memo, DATA && SUGG ? SUGG : [])) { if (list.length >= 6) break; if (seen.has(c.k) || !hit(c)) continue; seen.add(c.k); list.push(c); }
   box.innerHTML = list.map((c, i) => `<button type="button" data-sg="${i}"><span>${esc(c.label)}</span><span class="s">${esc(c.tag || "")}</span></button>`).join("");
   box.hidden = !list.length;
   box.onclick = (e) => {
@@ -1231,11 +1270,16 @@ $("keySave").onclick = () => {
 $("apiKey").onblur = () => { if (!$("apiKey").value.trim() && lsGet(LS_KEY, "")) $("apiKey").value = "••••••••（保存済み）"; };   // 触っただけで消えたように見えないよう戻す
 
 // ------------------------------------------------------------ おすすめ
-const recSel = Object.assign({ brand: "", kind: "mf", high: true }, lsGet(LS_REC, {}));
+// おすすめの選び方（2026-12-15 オーナー「おすすめタブに表示する商品を増やせ」「順番もちゃんとね」）: 既定は全部のメーカー・全部の種類・$120以上・上限の高い順。
+// 選んだ並び・絞り込みはこの端末に覚える（LS_REC。lsGet/lsSet は try/catch 付き）。前の版の {brand, kind:"mf", high} は読み替える
+const recSel = (() => {
+  const o = lsGet(LS_REC, {}) || {}, v = o.v === 2 ? o : { };
+  return { v: 2, brand: v.brand || "", kind: v.kind || "all", val: v.val || "120", sort: v.sort || "max" };
+})();
 // 種類は4つ（2026-11-22 オーナー「MF、AF、Film、digital」）。分類は Mac が売れた商品名から付けた cat。古いデータは名前から決める
 // 並びは左から MF・Film・AF・Digital（2026-12-06 オーナー「表示の順番も左から、MF,Film,AF,Digitalにしよう」。鑑定画面の絞り込みと同じ順）
 const REC_KINDS = { mf: "MFレンズ", film: "フィルムカメラ", af: "AFレンズ", digital: "デジタルカメラ" };
-if (!REC_KINDS[recSel.kind]) recSel.kind = "mf";
+if (!REC_KINDS[recSel.kind] && recSel.kind !== "all") recSel.kind = "all";
 // 下の3つは tools/build_store.py の AF_STRONG_RE・MF_RE・DIGITAL_CAM_RE と同じ（Mac の分類が無い古いデータ用。test_rec_cat が一致を確かめる）
 const AF_STRONG_RE = /(?<![\d.])\d(?:\.\d)?-\d{1,2}(?:\.\d)?\s?mm\b|\bAF[-\s]?[SPID]?\b|\bF\/?\d+(?:\.\d)?(?:-\d(?:\.\d)?)?[EG]\b|オートフォーカス|autofocus|\bUSM\b|\bSTM\b|\bHSM\b|\bSDM\b|\bSSM\b|\bSAM\b|\bEF-?S?\s?\d|\bEF\b|\bRF(?:-S)?\s?\d|(?<!Hasselblad )\bFE\s?\d{2}|\bXF\s?\d|\bXC\s?\d|(?<![A-Za-z])M\.\s?ZUIKO|ZUIKO\s+DIGITAL|NIKKOR\s*Z\b|\bD\s?FA\b|\bDA\s?\*?\s?\d|\bDA\b(?!-)|\bLM\b|\bPZ\b|\bWR\b|for\s+(?:Canon\s+)?EF\b|\bFA\s?\*?\s?\d|Maxxum|Dynax|\bDC\b|\bDG\b|\bVR\b|\bVC\b|\bDi\b|\bLUMIX\b|Panasonic|Contax\s*(?:G\d?|645)\b|Nikon\s+Z\s?\d|Nikon\s*1\s+Nikkor|AT-X|(?:Planar|Biogon|Sonnar|Hologon)\b.*\b(?:for\s+)?G\s*$|\bHCD?\s?\d|\bSony\b|\bSEL\s?\d/i;
 const MF_RE = /\bMF\b|manual\s*focus|マニュアル|\bnon[-\s]?Ai\b|\bAi[-\s]?S?\b|\bNew\s?FD\b|\bnFD\b|\bFD\b|\bFL\b|Takumar|\bM42\b|\bMD\b|\bMC\b|Rokkor|\bOM\b|G\.?\s?Zuiko|\bL39\b|\bLTM\b|Leica\s*M\b|\bC\/?Y\b|\bAE[JG]\b|\bMM[JG]\b|Hasselblad|Mamiya|Bronica|Pentax\s*67|\b6x7\b|\bZ[FE]\.?2?\b|Loxia|Milvus|Voigtl|Helios|Jupiter|Industar/i;
@@ -1295,21 +1339,46 @@ const recCat = (r) => {
   return DIGITAL_CAM_RE.test(t) ? "digital" : "film";
 };
 const brandName = (b) => (b === "Carl" ? "Carl Zeiss" : b);
-// 高い物だけ（2026-11-20 ユーザー決定）: 店舗仕入れの実績では利益は商品代$300以上の物に集中し、$100未満は還付込みでも赤字だった
-const HIGH_NET_USD = 250;
+// 値段の絞り込み（2026-11-20 ユーザー決定の「高い物だけ $250」は選べるまま残し、既定は $120 以上＝鑑定画面の低単価の線と同じ。2026-12-15）
 const recNet = (r) => r.usd - ((DATA && DATA.cfg.deductionUsd) || 0);
+const REC_VAL = { "120": 120, "250": 250, all: -Infinity };
 // OM SYSTEM（2021年にオリンパスのカメラ事業を引き継いだ会社）は Olympus の枠（2026-11-24 オーナー「om はオリンパスですよね？」）。Mac の新しいデータは最初から Olympus
 // 上限が千円未満の機種はおすすめに出さない（「税込30円以下なら買い」と出ていた。2026-11-28 店舗で。build_store.REC_MIN_BUY_JPY と同じ）
 const REC_MIN_BUY = 1000;
-const recPool = () => DATA.recs.filter((r) => r.maxBuy >= REC_MIN_BUY && (!recSel.high || recNet(r) >= HIGH_NET_USD)).map((r) => (r.brand === "OM" ? { ...r, brand: "Olympus" } : r));
+const recNorm = (t) => String(t || "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+const recQ = () => recNorm(($("recQ") || {}).value || "").split(" ").filter(Boolean);
+const recHit = (label, q) => { const t = recNorm(label), u = t.replace(/[\s\-.]/g, ""); return q.every((w) => t.includes(w) || u.includes(w.replace(/[\s\-.]/g, ""))); };
+let recCache = null;   // データ1つにつき1回だけ、枠（recCat）とカテゴリを決めておく（絞り込み・並べ替えのたびに正規表現を回さない）
+function recAll() {
+  if (recCache && recCache.d === DATA) return recCache;
+  const recs = (DATA.recs || []).filter((r) => r.maxBuy >= REC_MIN_BUY).map((r) => (r.brand === "OM" ? { ...r, brand: "Olympus" } : r));
+  for (const r of recs) { r._cat = recCat(r); r._grp = recGroup(r); r._tier = r.basis === "相場メモ" ? "memo" : r.basis === "鑑定表（推定）" ? "est" : "sold"; }
+  const nh = (Array.isArray(DATA.nohistRecs) ? DATA.nohistRecs : []).filter((x) => x && x.model).map((x) => {
+    const brand = x.brand === "OM" ? "Olympus" : x.brand || String(x.model).split(" ")[0];
+    const grp = x.cat === "mf" ? "mf" : recSeries(x.model, "camera") === "中判" ? "mid" : "film";
+    return { ...x, brand, _cat: x.cat === "mf" ? "mf" : "film", _grp: grp };
+  });
+  return (recCache = { d: DATA, recs, nh });
+}
+const recPool = () => {
+  const { recs } = recAll(), min = REC_VAL[recSel.val] ?? 120, q = recQ();
+  return recs.filter((r) => recNet(r) >= min && (recSel.kind === "all" || r._cat === recSel.kind) && (!q.length || recHit(r.label, q)));
+};
+const nohistPool = () => {
+  const { nh } = recAll(), q = recQ();
+  return nh.filter((x) => (recSel.kind === "all" || x._cat === recSel.kind) && (!q.length || recHit(x.model, q)));
+};
 function renderBrands() {
   const count = {};
-  for (const r of recPool()) if (recCat(r) === recSel.kind) count[r.brand] = (count[r.brand] || 0) + r.sales + (r.sales ? 0 : 0.01);  // 選んだ種類に品があるメーカーだけ（空のページを出さない）
-  const brands = Object.keys(count).sort((a, b) => count[b] - count[a]);
-  if (!brands.includes(recSel.brand)) recSel.brand = brands[0] || "";
-  $("brandChips").innerHTML = brands.map((b) => `<button class="chip" data-brand="${esc(b)}" aria-pressed="${b === recSel.brand}">${esc(brandName(b))}</button>`).join("");
+  for (const r of recPool()) count[r.brand] = (count[r.brand] || 0) + 1;
+  for (const x of nohistPool()) count[x.brand] = (count[x.brand] || 0) + 0.001;
+  const brands = Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b));
+  if (recSel.brand && !brands.includes(recSel.brand)) recSel.brand = "";
+  $("brandChips").innerHTML = `<button class="chip" data-brand="" aria-pressed="${!recSel.brand}">すべて</button>` +
+    brands.map((b) => `<button class="chip" data-brand="${esc(b)}" aria-pressed="${b === recSel.brand}">${esc(brandName(b))} <span class="s">${Math.floor(count[b]) || ""}</span></button>`).join("");
   for (const c of $("kindChips").children) c.setAttribute("aria-pressed", String(c.dataset.kind === recSel.kind));
-  for (const c of $("highChips").children) c.setAttribute("aria-pressed", String((c.dataset.high === "1") === !!recSel.high));
+  for (const c of $("highChips").children) c.setAttribute("aria-pressed", String(c.dataset.val === recSel.val));
+  for (const c of $("sortChips").children) c.setAttribute("aria-pressed", String(c.dataset.rsort === recSel.sort));
 }
 // おすすめを「シリーズ」で分けて見せる（2026-11-21 オーナー「シリーズでわかりやすく表示」）。表示だけ。並び・判定は同じ
 // 種類の枠と食い違う見出しを出さない（Film の中に「デジタル一眼レフ」など。2026-11-22）
@@ -1356,40 +1425,104 @@ function familyKey(r) {
   if (recIsLens(r)) { const m = t.match(/(\d+(?:\.\d)?)(?:-\d+(?:\.\d)?)?\s?mm/i); if (m) t = String(Math.round(parseFloat(m[1]) * 10)).padStart(6, "0") + " " + t; }
   return t;
 }
+// カテゴリ（2026-12-15 オーナー「カテゴリを分けて折りたためるように表示して」）: MF レンズ／フィルムカメラ／中判／そのほか（AF・デジタル）
+const REC_GROUPS = [["mf", "MF レンズ"], ["film", "フィルムカメラ"], ["mid", "中判"], ["other", "そのほか（AF・デジタル）"]];
+function recGroup(r) {
+  const c = r._cat || recCat(r);
+  if (c === "mf") return "mf";
+  if (c === "film") return seriesIn(r) === "中判" ? "mid" : "film";
+  return "other";
+}
+const LS_RECOPEN = "storeRecOpen";   // 開いているカテゴリ（この端末に覚える）
+const recOpen = () => Object.assign({ mf: true, film: true, mid: false, other: false }, lsGet(LS_RECOPEN, {}) || {});
+// 並び（2026-12-15 オーナー「言われなくても数字の順とかになるように」）: 上限の高い順（既定）／利益の高い順（過去の利益の中央値。無い物は後ろで上限の順）／メーカー順
+const REC_SORTS = {
+  max: (a, b) => b.maxBuy - a.maxBuy || b.usd - a.usd || a.label.localeCompare(b.label),
+  profit: (a, b) => (a.profit == null) - (b.profit == null) || (b.profit ?? 0) - (a.profit ?? 0) || b.maxBuy - a.maxBuy,
+  brand: (a, b) => a.brand.localeCompare(b.brand) || b.maxBuy - a.maxBuy,
+};
+const REC_TIERS = [["sold", "売れた記録あり"], ["memo", "相場メモだけ"], ["est", "鑑定表（推定・仮）"]];
+const REC_CHUNK = 40;          // 1回に描く行の数（残りは下へ送ると足す。重さの直し）
+const recMore = {};            // カテゴリごとの、まだ描いていない行
+const recSet = (r) => isSetTitle(r.label || "") || /[+＋]/.test(r.label || "");
+function recRow(r, i) {
+  // 登録した Sold があれば、その額で「以下なら買い」を出し直す（2026-11-22 オーナー「相場と状態を登録しても、おすすめの金額に反映されない」）
+  const ck = checkedFor(r.label);
+  let buy = r.maxBuy, usdTxt = `想定${nusd(r.usd)}（送料別）`;
+  if (ck) {
+    try { const x = lookup(r.label, null, { sold: { usd: ck.usd, cond: ck.cond }, rank: ck.own ? (ck.rank ?? null) : null, titleCond: !ck.own, note: "" }); if (x.calc) buy = x.calc.maxBid; } catch (e) {}
+    usdTxt = `✓ Sold $${ck.usd}${ck.cond ? "（" + esc(ck.cond) + "）" : ""} で計算`;
+  }
+  const L = linksWithCat(withEx(r.label), recIsLens(r) ? "3323" : r._cat === "digital" ? "31388" : "15230");
+  return `<div class="rec" data-rec="${esc(r.label)}"><div class="t"><span class="n">${i + 1}</span><b>${esc(r.label)}${recSet(r) ? '<span class="tag">セット</span>' : ""}</b><span class="s">${r.sales ? `販売${r.sales}回` : esc(r.basis || "")}</span></div>
+    <div class="buy">${buy > 0 ? `税込 <strong>${yen(buy)}</strong> 以下なら買い` : yn(false)} <span class="s">／${usdTxt}${r.profit != null ? `／過去の利益 中央値${yen(r.profit)}` : ""}${r.basis !== "販売実績" && r.sales ? "／" + esc(r.basis) : ""}</span></div>
+    <div class="links"><button class="mini main" data-look="${esc(r.label)}">調べる</button><a class="mini" href="${L.sold}" target="_blank" rel="noopener">Sold</a><a class="mini" href="${L.now}" target="_blank" rel="noopener">Now</a><a class="mini" href="${L.pr}" target="_blank" rel="noopener">PR</a></div></div>`;
+}
+function nohistRow(x, i) {
+  const L = linksWithCat(withEx(x.model), x._cat === "mf" ? "3323" : "15230");
+  return `<div class="rec nohist" data-rec="${esc(x.model)}" data-nohist="1"><div class="t"><span class="n">${i + 1}</span><b>${esc(x.model)}</b><span class="s">今朝の候補 ${x.n || 1}件</span></div>
+    <div class="buy"><span class="chk2">要確認（相場を確かめてから）</span> <span class="s">／Sold を見て「調べる」で登録</span></div>
+    <div class="links"><button class="mini main" data-look="${esc(x.model)}">調べる</button><a class="mini" href="${L.sold}" target="_blank" rel="noopener">Sold</a><a class="mini" href="${L.now}" target="_blank" rel="noopener">Now</a><a class="mini" href="${L.pr}" target="_blank" rel="noopener">PR</a></div></div>`;
+}
+function recFlush(g, el) {   // まだ描いていない行を REC_CHUNK 行だけ足す
+  const m = recMore[g]; if (!m || !el) return;
+  const part = m.rows.splice(0, REC_CHUNK);
+  el.insertAdjacentHTML("beforebegin", part.map((f) => f()).join(""));
+  if (m.rows.length) el.textContent = `続きを見る（残り ${m.rows.length}）`; else el.remove();
+}
+let recIO = null;
 function renderRecs() {
   if (!DATA) return;
-  // ボディとレンズのセット（キット）は分かりにくいので、単品と枠を分けて一番下に出す（2026-12-01 オーナー「枠を分けて、セットは下に表示して」）
-  const recSet = (r) => isSetTitle(r.label || "") || /[+＋]/.test(r.label || "");
-  const all = recPool().filter((r) => r.brand === recSel.brand && recCat(r) === recSel.kind)
-    .sort((a, b) => recSel.high ? ((b.profit ?? -1e9) - (a.profit ?? -1e9)) || (b.usd - a.usd) : 0);
-  const list = all.filter((r) => !recSet(r)).slice(0, 20), sets = all.filter(recSet).slice(0, 10);
-  $("recTitle").textContent = `${brandName(recSel.brand)} の${REC_KINDS[recSel.kind]} おすすめ ${list.length}品${sets.length ? `＋セット ${sets.length}品` : ""}`;
-  // シリーズごとにまとめる。シリーズの順は、そのシリーズで一番上（利益が大きい）の品の順
-  const groups = [];
-  list.forEach((r) => { const g = seriesIn(r); let G = groups.find((x) => x.name === g); if (!G) groups.push(G = { name: g, items: [] }); G.items.push(r); });
-  groups.sort((a, b) => seriesRank(a.name) - seriesRank(b.name));
-  for (const G of groups) G.items = G.items.sort((a, b) => familyKey(a).localeCompare(familyKey(b), "en", { numeric: true, sensitivity: "base" })).map((r, i) => [r, i]);
-  const one = ([r, i]) => {
-    // 登録した Sold があれば、その額で「以下なら買い」を出し直す（2026-11-22 オーナー「相場と状態を登録しても、おすすめの金額に反映されない」）
-    const ck = checkedFor(r.label);
-    let buy = r.maxBuy, usdTxt = `想定${nusd(r.usd)}（送料別）`;
-    if (ck) {
-      try { const x = lookup(r.label, null, { sold: { usd: ck.usd, cond: ck.cond }, rank: ck.own ? (ck.rank ?? null) : null, titleCond: !ck.own, note: "" }); if (x.calc) buy = x.calc.maxBid; } catch (e) {}
-      usdTxt = `✓ Sold $${ck.usd}${ck.cond ? "（" + esc(ck.cond) + "）" : ""} で計算`;
+  const open = recOpen(), sort = REC_SORTS[recSel.sort] || REC_SORTS.max;
+  const recs = recPool().filter((r) => !recSel.brand || r.brand === recSel.brand), nh = nohistPool().filter((x) => !recSel.brand || x.brand === recSel.brand);
+  let total = 0, totalNh = 0;
+  const html = REC_GROUPS.map(([g, name]) => {
+    const rs = recs.filter((r) => r._grp === g), xs = nh.filter((x) => x._grp === g);
+    total += rs.length; totalNh += xs.length;
+    if (!rs.length && !xs.length) return "";
+    const head = `<button class="rcathead" type="button" data-catfold="${g}" aria-expanded="${!!open[g]}">${open[g] ? "▾" : "▸"} ${esc(name)}<span class="c"><b>${rs.length}</b>（${xs.length}）</span></button>`;
+    if (!open[g]) return `<div class="rcat" data-cat="${g}">${head}</div>`;
+    // 段: 売れた記録あり → 相場メモだけ → 鑑定表（推定） → 履歴なし。各段の中は選んだ並び
+    const rows = [];
+    for (const [t, tn] of REC_TIERS) {
+      const ts = rs.filter((r) => r._tier === t).sort(sort);
+      if (!ts.length) continue;
+      rows.push(() => `<h3 class="rsub ${t}">${tn} <span class="s">${ts.length}機種</span></h3>`);
+      ts.forEach((r, i) => rows.push(() => recRow(r, i)));
     }
-    const L = linksWithCat(withEx(r.label), recIsLens(r) ? "3323" : recCat(r) === "digital" ? "31388" : "15230");
-    return `<div class="rec" data-rec="${esc(r.label)}"><div class="t"><span class="n">${i + 1}</span><b>${esc(r.label)}</b><span class="s">${r.sales ? `販売${r.sales}回` : "販売なし"}</span></div>
-      <div class="buy">${buy > 0 ? `税込 <strong>${yen(buy)}</strong> 以下なら買い` : yn(false)} <span class="s">／${usdTxt}${r.profit != null ? `／過去の利益 中央値${yen(r.profit)}` : ""}${r.basis !== "販売実績" ? "／" + esc(r.basis) : ""}</span></div>
-      <div class="links"><button class="mini main" data-look="${esc(r.label)}">調べる</button><a class="mini" href="${L.sold}" target="_blank" rel="noopener">Sold</a><a class="mini" href="${L.now}" target="_blank" rel="noopener">Now</a><a class="mini" href="${L.pr}" target="_blank" rel="noopener">PR</a></div></div>`;
-  };
-  const setBox = sets.length ? `<h3 class="grp setgrp">ボディとレンズのセット <span class="s">${sets.length}品</span></h3>` + sets.map((r, i) => one([r, i])).join("") : "";
-  $("recList").innerHTML = list.length || sets.length ? groups.map((G) => `<h3 class="grp">${esc(G.name)} <span class="s">${G.items.length}品</span></h3>` + G.items.map(one).join("")).join("") + setBox : `<div class="empty">この条件の販売実績はまだありません</div>`;
+    if (xs.length) {
+      const xo = [...xs].sort((a, b) => recSel.sort === "brand" ? a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model) : (b.n || 1) - (a.n || 1) || a.model.localeCompare(b.model));
+      rows.push(() => `<h3 class="rsub nohist">履歴なし（要確認） <span class="s">${xo.length}機種</span></h3>`);
+      xo.forEach((x, i) => rows.push(() => nohistRow(x, i)));
+    }
+    const first = rows.splice(0, REC_CHUNK);
+    recMore[g] = { rows };
+    return `<div class="rcat" data-cat="${g}">${head}<div class="rcatbody">${first.map((f) => f()).join("")}${rows.length ? `<button class="recmore" type="button" data-more="${g}">続きを見る（残り ${rows.length}）</button>` : ""}</div></div>`;
+  }).join("");
+  $("recTitle").textContent = `${recSel.brand ? brandName(recSel.brand) + " の" : ""}おすすめ 根拠あり ${total}機種（履歴なし ${totalNh}）`;
+  $("recList").innerHTML = html || `<div class="empty">この条件の機種はありません（値段を「すべて」にするか、探す語を減らしてください）</div>`;
+  // 「続きを見る」が画面に近づいたら自動で足す（押してもよい）
+  if (recIO) recIO.disconnect();
+  if ("IntersectionObserver" in window) {
+    recIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) recFlush(e.target.dataset.more, e.target); }, { rootMargin: "600px 0px" });
+    for (const b of document.querySelectorAll("#recList [data-more]")) recIO.observe(b);
+  }
 }
-$("brandChips").onclick = (e) => { const b = e.target.dataset.brand; if (b == null) return; recSel.brand = b; lsSet(LS_REC, recSel); renderBrands(); renderRecs(); };
-$("highChips").onclick = (e) => { const h = e.target.dataset.high; if (h == null) return; recSel.high = h === "1"; lsSet(LS_REC, recSel); renderBrands(); renderRecs(); };
-$("kindChips").onclick = (e) => { const k = e.target.dataset.kind; if (!k) return; recSel.kind = k; lsSet(LS_REC, recSel); renderBrands(); renderRecs(); };
+const recSave = () => lsSet(LS_REC, recSel);
+$("brandChips").onclick = (e) => { const c = e.target.closest("[data-brand]"); if (!c) return; recSel.brand = c.dataset.brand; recSave(); renderBrands(); renderRecs(); };
+$("highChips").onclick = (e) => { const c = e.target.closest("[data-val]"); if (!c) return; recSel.val = c.dataset.val; recSave(); renderBrands(); renderRecs(); };
+$("kindChips").onclick = (e) => { const c = e.target.closest("[data-kind]"); if (!c) return; recSel.kind = c.dataset.kind; recSave(); renderBrands(); renderRecs(); };
+$("sortChips").onclick = (e) => { const c = e.target.closest("[data-rsort]"); if (!c) return; recSel.sort = c.dataset.rsort; recSave(); renderBrands(); renderRecs(); };
+let recQTimer = null;
+$("recQ").addEventListener("input", () => { clearTimeout(recQTimer); recQTimer = setTimeout(() => { renderBrands(); renderRecs(); }, 120); });
 let recCtx = null;   // おすすめの［調べる］から来た機種（登録したらおすすめに戻る）
-$("recList").onclick = (e) => { const n = e.target.dataset.look; if (n) { setInput(n, ""); bidCtx = null; recCtx = n; } };
+$("recList").onclick = (e) => {
+  const f = e.target.closest("[data-catfold]");
+  if (f) { const o = recOpen(); o[f.dataset.catfold] = !o[f.dataset.catfold]; lsSet(LS_RECOPEN, o); renderRecs(); return; }
+  const m = e.target.closest("[data-more]");
+  if (m) { recFlush(m.dataset.more, m); return; }
+  const n = e.target.dataset.look; if (n) { setInput(n, ""); bidCtx = null; recCtx = n; }
+};
 
 // ------------------------------------------------------------ 計算（eBay利益電卓・店舗仕入れ）
 // 計算は core.calculate（拡張機能・調べると同じ）。入れる$は送料別の商品代 → 送料$40を足して送料込みで計算。
@@ -1656,7 +1789,16 @@ function sameLeads(rows) {
     const g = by.get(k), lead = g.reduce((a, b) => (sc(b) > sc(a) ? b : a), g[0]); out.push({ key: k, lead, rest: g.filter((x) => x !== lead) }); }
   return out;
 }
+// 入札タブの一時停止（2026-12-14 オーナー「スマホアプリが重くて使いにくい」・12-15「入札タブ停止しろって言ったのにしてないよな」）. Mac の config.toml [store_app] bid_tab = false の間は、
+// 届くデータに入札候補・予約が入らず、タブも描画も止める。戻すのは bid_tab = true だけ（データに bidTab: true が入り、このファイルは触らなくてよい）
+const bidTabOn = () => !!(DATA && DATA.bidTab === true);   // 2026-12-15: bidTab が true のデータの時だけ出す（前のデータ・フラグの無いデータでも出さない）
+function applyBidTab() {
+  const on = bidTabOn(), b = document.querySelector('nav [data-tab="bid"]');
+  if (b) b.hidden = !on;
+  if (!on) { $("bid").hidden = true; $("bidBar").hidden = true; if (b && b.getAttribute("aria-selected") === "true") showTab("look"); }
+}
 function renderBids() {
+  if (!bidTabOn()) return;
   const B = DATA && DATA.bids, now = Date.now();
   renderBidBar();
   if (!B || !Array.isArray(B.items)) {
@@ -1801,6 +1943,7 @@ function doneOtherCard(x) {
 }
 // 画面の下の帯: 予約ページで入れる上限額を出したままにする
 function renderBidBar() {
+  if (!bidTabOn()) { $("bidBar").hidden = true; return; }
   const bar = $("bidBar"), x = lsGet(LS_BIDBAR, null);
   if (!bar) return;
   document.body.classList.toggle("hasbar", !!x);
@@ -1982,6 +2125,7 @@ $("bidList").onclick = (e) => {
 };
 
 function showTab(t) {
+  if (t === "bid" && !bidTabOn()) t = "look";
   for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", String(b.dataset.tab === t));
   for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== t;
   if (t === "calc") calcRender();
@@ -1995,6 +2139,11 @@ $("appVer").textContent = APP_VERSION;
 $("reloadApp").onclick = () => { location.replace(location.pathname + "?r=" + Date.now()); };
 renderExChips();
 updateLinks();
+// 電波が無い所でもアプリを開けるように、ページの部品をこの端末に置いておく（sw.js。ネットが先・届かない時だけ置いた物。2026-12-15）
+if ("serviceWorker" in navigator && location.protocol === "https:") { try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {} }
+// 片手で: おすすめを下まで送ったら、右下の［↑ 上へ］で一番上（絞り込み）に戻る
+window.addEventListener("scroll", () => { const b = $("toTop"); if (b) b.hidden = !(window.scrollY > 900 && !$("rec").hidden); }, { passive: true });
+$("toTop").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
 idbGet("data").then((d) => { if (d) useData(d); else if (!lsGet(LS_AUTO, null)) showTab(lsGet(LS_HIST, []).length ? "look" : "set"); })
   .catch(() => showTab("set"))
   .finally(() => autoUpdate(false));
