@@ -85,6 +85,7 @@ details{margin-top:10px}summary{font-weight:700;font-size:13px;color:var(--ok);c
 .rcathead .c{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}.rcathead .c b{font-size:18px}
 .rcatbody{padding:0 12px 6px}
 .rsub{margin:12px 0 0;padding:5px 10px;border-radius:8px;background:var(--line);font-size:13px;font-weight:700}
+.rser{margin:10px 0 0;padding:3px 8px;border-left:4px solid var(--blue);font-size:13px;font-weight:800;color:var(--ink)}.rser .s{font-weight:600;color:var(--sub)}
 .rsub.memo{background:#e6eefc}.rsub.est{background:#f3ecdc}.rsub.nohist{background:#fff3d6;color:#6b4e00}
 .rec .tag{font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3d6;color:#6b4e00;margin-left:4px;white-space:nowrap}
 .rec .chk2{font-size:14px;font-weight:800;color:var(--warn)}
@@ -281,7 +282,8 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
   <div class="card recctl">
     <input id="recQ" type="search" placeholder="おすすめの中を探す（例: FM2・50mm）" autocomplete="off" enterkeyhint="search" aria-label="おすすめの中を探す">
     <div class="ctlrow"><span class="l">並び</span><div class="chips" id="sortChips">
-      <button class="chip" data-rsort="max" aria-pressed="true">上限の高い順</button>
+      <button class="chip" data-rsort="series" aria-pressed="true">シリーズでまとめる</button>
+      <button class="chip" data-rsort="max" aria-pressed="false">上限の高い順</button>
       <button class="chip" data-rsort="profit" aria-pressed="false">利益の高い順</button>
       <button class="chip" data-rsort="brand" aria-pressed="false">メーカー順</button>
     </div></div>
@@ -1270,11 +1272,14 @@ $("keySave").onclick = () => {
 $("apiKey").onblur = () => { if (!$("apiKey").value.trim() && lsGet(LS_KEY, "")) $("apiKey").value = "••••••••（保存済み）"; };   // 触っただけで消えたように見えないよう戻す
 
 // ------------------------------------------------------------ おすすめ
-// おすすめの選び方（2026-12-15 オーナー「おすすめタブに表示する商品を増やせ」「順番もちゃんとね」）: 既定は全部のメーカー・全部の種類・$120以上・上限の高い順。
-// 選んだ並び・絞り込みはこの端末に覚える（LS_REC。lsGet/lsSet は try/catch 付き）。前の版の {brand, kind:"mf", high} は読み替える
+// おすすめの選び方（2026-12-15 オーナー「おすすめタブに表示する商品を増やせ」「順番もちゃんとね」）: 既定は全部のメーカー・全部の種類・$120以上・シリーズでまとめる
+// （2026-12-15 夜 オーナー「おすすめタブにデフォルトをつけ、シリーズはまとめて順番に表示してほしい」）。
+// 選んだ並び・絞り込みはこの端末に覚える（LS_REC。lsGet/lsSet は try/catch 付き）。前の版の {brand, kind:"mf", high} は読み替える。
+// v2（同じ日の 18時の版）の並び "max" は前の既定のまま覚えた物で、選んだかどうか分からない → 新しい既定（シリーズ）にする。利益の高い順・メーカー順は選んだ物なので残す
 const recSel = (() => {
-  const o = lsGet(LS_REC, {}) || {}, v = o.v === 2 ? o : { };
-  return { v: 2, brand: v.brand || "", kind: v.kind || "all", val: v.val || "120", sort: v.sort || "max" };
+  const o = lsGet(LS_REC, {}) || {}, v = o.v === 2 || o.v === 3 ? o : { };
+  const sort = o.v === 3 ? (v.sort || "series") : (v.sort === "profit" || v.sort === "brand" ? v.sort : "series");
+  return { v: 3, brand: v.brand || "", kind: v.kind || "all", val: v.val || "120", sort };
 })();
 // 種類は4つ（2026-11-22 オーナー「MF、AF、Film、digital」）。分類は Mac が売れた商品名から付けた cat。古いデータは名前から決める
 // 並びは左から MF・Film・AF・Digital（2026-12-06 オーナー「表示の順番も左から、MF,Film,AF,Digitalにしよう」。鑑定画面の絞り込みと同じ順）
@@ -1352,11 +1357,17 @@ let recCache = null;   // データ1つにつき1回だけ、枠（recCat）と�
 function recAll() {
   if (recCache && recCache.d === DATA) return recCache;
   const recs = (DATA.recs || []).filter((r) => r.maxBuy >= REC_MIN_BUY).map((r) => (r.brand === "OM" ? { ...r, brand: "Olympus" } : r));
-  for (const r of recs) { r._cat = recCat(r); r._grp = recGroup(r); r._tier = r.basis === "相場メモ" ? "memo" : r.basis === "鑑定表（推定）" ? "est" : "sold"; }
+  for (const r of recs) {
+    r._cat = recCat(r); const s = seriesIn(r);
+    r._grp = r._cat === "mf" ? "mf" : r._cat === "film" ? (s === "中判" ? "mid" : "film") : "other";   // recGroup と同じ（seriesIn を2回回さない）
+    r._tier = r.basis === "相場メモ" ? "memo" : r.basis === "鑑定表（推定）" ? "est" : "sold";
+    r._lens = r._cat === "mf" || r._cat === "af"; r._ln = recLine(r.label, r.brand, r._cat, s);
+  }
   const nh = (Array.isArray(DATA.nohistRecs) ? DATA.nohistRecs : []).filter((x) => x && x.model).map((x) => {
     const brand = x.brand === "OM" ? "Olympus" : x.brand || String(x.model).split(" ")[0];
-    const grp = x.cat === "mf" ? "mf" : recSeries(x.model, "camera") === "中判" ? "mid" : "film";
-    return { ...x, brand, _cat: x.cat === "mf" ? "mf" : "film", _grp: grp };
+    const s = recSeries(x.model, x.cat === "mf" ? "lens" : "camera"), cat = x.cat === "mf" ? "mf" : "film";
+    const grp = x.cat === "mf" ? "mf" : s === "中判" ? "mid" : "film";
+    return { ...x, brand, _cat: cat, _grp: grp, _lens: cat === "mf", _ln: recLine(x.model, brand, cat, s) };
   });
   return (recCache = { d: DATA, recs, nh });
 }
@@ -1435,8 +1446,47 @@ function recGroup(r) {
 }
 const LS_RECOPEN = "storeRecOpen";   // 開いているカテゴリ（この端末に覚える）
 const recOpen = () => Object.assign({ mf: true, film: true, mid: false, other: false }, lsGet(LS_RECOPEN, {}) || {});
-// 並び（2026-12-15 オーナー「言われなくても数字の順とかになるように」）: 上限の高い順（既定）／利益の高い順（過去の利益の中央値。無い物は後ろで上限の順）／メーカー順
+// シリーズでまとめる（2026-12-15 夜 オーナー「シリーズはまとめて順番に表示してほしい。アルファベット順とか？例えば、Nikon Ai-sシリーズの後にAiシリーズ、
+// その他も同様に。見つけにくいから店舗で戸惑いそう」）。見出しと並びだけ（判定・上限・利益・カテゴリ・段は変えない）。
+// 表は tools/build_store.py の REC_SERIES（data の recSeries）1か所。判定の照合（core.js）とは別。表に無い物は「メーカー＋種類」（Nikon 単焦点レンズ など）
+// シリーズどうし: メーカーの ABC 順 → 表の順（Ai-S → Ai → Ai改 → 非Ai など）→ 表に無い種類。シリーズの中: レンズは焦点距離 → F値、ほかは型の名前（数は数の順）
+const recCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+let recLineRe = null;
+function recLines() {
+  if (recLineRe && recLineRe.d === DATA) return recLineRe.rows;
+  const rows = [];
+  for (const x of (DATA && Array.isArray(DATA.recSeries) ? DATA.recSeries : [])) {
+    try { rows.push({ b: String(x.b || "").toLowerCase(), k: x.k, n: String(x.n || ""), re: new RegExp(x.p, "i") }); } catch (e) {}   // 読めない語の形は飛ばす（ほかは使う）
+  }
+  recLineRe = { d: DATA, rows };
+  return rows;
+}
+function recLine(label, brand, cat, typeName) {
+  const bl = String(brand || "").toLowerCase(), k = cat === "mf" ? "mf" : cat === "film" ? "film" : "";
+  let i = 0;
+  if (k) for (const x of recLines()) {
+    if (x.b !== bl || x.k !== k) continue;
+    if (x.re.test(String(label || ""))) return { b: bl, rank: i, head: `${brandName(brand)} ${x.n}` };
+    i++;
+  }
+  return { b: bl, rank: 1000 + seriesRank(typeName), head: `${brandName(brand)} ${typeName}` };
+}
+const recSpec = (label) => {   // レンズの焦点距離（cm は mm に）と F値。無ければ後ろ
+  const t = String(label || "").normalize("NFKC");
+  const m = t.match(/(\d+(?:\.\d+)?)(?:\s?-\s?(\d+(?:\.\d+)?))?\s?(mm|cm)\b/i);
+  const k = m && m[3].toLowerCase() === "cm" ? 10 : 1, fl = m ? parseFloat(m[1]) * k : 1e6, fl2 = m && m[2] ? parseFloat(m[2]) * k : fl;
+  const a = t.match(/\bF\s?\/?\s?(\d+(?:\.\d+)?)/i) || (m && t.slice(m.index + m[0].length).match(/^\s*(?:1:)?(\d+(?:\.\d+)?)(?!\S)/));
+  return [fl, fl2, a ? parseFloat(a[1]) : 1e6];
+};
+function recNatural(a, b) {
+  const la = a.label ?? a.model, lb = b.label ?? b.model;
+  if (a._lens && b._lens) { const x = a._spec || (a._spec = recSpec(la)), y = b._spec || (b._spec = recSpec(lb)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; }
+  return recCollator.compare(la, lb) || (b.maxBuy || 0) - (a.maxBuy || 0);
+}
+const recLineCmp = (a, b) => a._ln.b.localeCompare(b._ln.b) || a._ln.rank - b._ln.rank || a._ln.head.localeCompare(b._ln.head);
+// 並び（2026-12-15 オーナー「言われなくても数字の順とかになるように」）: シリーズでまとめる（既定）／上限の高い順／利益の高い順（過去の利益の中央値。無い物は後ろで上限の順）／メーカー順
 const REC_SORTS = {
+  series: (a, b) => recLineCmp(a, b) || recNatural(a, b),
   max: (a, b) => b.maxBuy - a.maxBuy || b.usd - a.usd || a.label.localeCompare(b.label),
   profit: (a, b) => (a.profit == null) - (b.profit == null) || (b.profit ?? 0) - (a.profit ?? 0) || b.maxBuy - a.maxBuy,
   brand: (a, b) => a.brand.localeCompare(b.brand) || b.maxBuy - a.maxBuy,
@@ -1473,7 +1523,17 @@ function recFlush(g, el) {   // まだ描いていない行を REC_CHUNK 行だ�
 let recIO = null;
 function renderRecs() {
   if (!DATA) return;
-  const open = recOpen(), sort = REC_SORTS[recSel.sort] || REC_SORTS.max;
+  const open = recOpen(), sort = REC_SORTS[recSel.sort] || REC_SORTS.series, bySer = sort === REC_SORTS.series;
+  // シリーズの小さな区切り（「Nikon Ai-S 3」）。段（売れた記録あり・相場メモだけ…）の中で、シリーズが変わる所に1行
+  const serRows = (list, row) => {
+    const n = new Map(); if (bySer) for (const r of list) n.set(r._ln.head, (n.get(r._ln.head) || 0) + 1);
+    const out = []; let last = null;
+    list.forEach((r, i) => {
+      if (bySer && r._ln.head !== last) { const h = (last = r._ln.head); out.push(() => `<h4 class="rser" data-ser="${esc(h)}">${esc(h)} <span class="s">${n.get(h)}</span></h4>`); }
+      out.push(() => row(r, i));
+    });
+    return out;
+  };
   const recs = recPool().filter((r) => !recSel.brand || r.brand === recSel.brand), nh = nohistPool().filter((x) => !recSel.brand || x.brand === recSel.brand);
   let total = 0, totalNh = 0;
   const html = REC_GROUPS.map(([g, name]) => {
@@ -1488,12 +1548,12 @@ function renderRecs() {
       const ts = rs.filter((r) => r._tier === t).sort(sort);
       if (!ts.length) continue;
       rows.push(() => `<h3 class="rsub ${t}">${tn} <span class="s">${ts.length}機種</span></h3>`);
-      ts.forEach((r, i) => rows.push(() => recRow(r, i)));
+      rows.push(...serRows(ts, recRow));
     }
     if (xs.length) {
-      const xo = [...xs].sort((a, b) => recSel.sort === "brand" ? a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model) : (b.n || 1) - (a.n || 1) || a.model.localeCompare(b.model));
+      const xo = [...xs].sort((a, b) => bySer ? sort(a, b) : recSel.sort === "brand" ? a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model) : (b.n || 1) - (a.n || 1) || a.model.localeCompare(b.model));
       rows.push(() => `<h3 class="rsub nohist">履歴なし（要確認） <span class="s">${xo.length}機種</span></h3>`);
-      xo.forEach((x, i) => rows.push(() => nohistRow(x, i)));
+      rows.push(...serRows(xo, nohistRow));
     }
     const first = rows.splice(0, REC_CHUNK);
     recMore[g] = { rows };
