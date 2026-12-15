@@ -271,7 +271,7 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
   </div>
   <div class="card" id="cResult"><div class="empty">設定タブでデータを読み込んでください</div></div>
   <p class="s">計算は拡張機能・調べると同じ。売上（商品代）から eBay手数料・円転ロス・梱包費・仕入れ値（税込）を引いて利益。送料$40は買い手から受け取ってそのまま発送に使うので±0（手数料だけは送料込みの額にかかる）。
-  上限価格は 利益2,000円以上かつ利益率8%以上（売値$99以下は4,000円以上） を残す税込の仕入れ値。</p>
+  上限価格は <span id="cRule">利益3,000円以上・利益率は問わない（売値$99以下は4,000円以上）</span> を残す税込の仕入れ値。</p>
 </section>
 
 <!-- ===================================================== おすすめ -->
@@ -414,6 +414,11 @@ function useData(d) {
   DATA = d; core = makeCore(d);
   const sales = d.refs.filter((r) => r.tier <= 1).length;
   $("dataSt").textContent = `データ ${d.built}`;
+  try {   // 計算タブの基準の文は config.toml の数字から（2026-12-15。古い「利益2,000円以上かつ利益率8%以上」が残っていた。計算は変えない）
+    const g = d.cfg || {}, yen = (v) => Number(v).toLocaleString() + "円";
+    if (g.minProfit != null) $("cRule").textContent = `利益${yen(g.minProfit)}以上・` + (Number(g.minMarginPct) > 0 ? `利益率${g.minMarginPct}%以上` : "利益率は問わない")
+      + (g.lowPriceUsd && g.lowPriceMinProfit ? `（売値$${Number(g.lowPriceUsd)}以下は${yen(g.lowPriceMinProfit)}以上）` : "");
+  } catch (e) {}
   $("dataInfo").innerHTML = `作成 ${esc(d.built)}／相場 ${d.refs.length.toLocaleString()}件（うち販売実績 ${sales.toLocaleString()}件）／おすすめ候補 ${d.recs.length}機種／為替 1ドル=${d.cfg.fx}円`;
   SUGG = null; suggSoon(); restoreDraft();   // 商品名の候補は後で作る（開くのが遅い一番の原因だった。2026-12-15）
   applyBidTab();   // 入札タブの一時停止（2026-12-14）。止めている間は入札タブの描画をしない
@@ -1732,7 +1737,10 @@ function pickOf(id) {          // ゼニガメの推奨・見送り（古物台�
 // 外した候補に回す理由（評価99.5%未満・シャッター不良・ゼニガメの見送り。2026-12-02 オーナーが選択式で「外した候補へ移す」）
 function downOf(i) {
   if (/見送り/.test(i.down || "")) return i.down;
-  const p = pickOf(i.id), z = p && p.kind === "skip" ? "ゼニガメ見送り" + (p.reason ? "（" + p.reason + "）" : "") : "";
+  // 金額の見送りの後の再出品（終わりが延びた同じ ID）で今の価格が上限以下なら外さない（2026-12-15 オーナー. パソコンの downReasons と同じ）
+  const raw = DATA && DATA.bids && DATA.bids.picks && DATA.bids.picks[String(i.id)];
+  const p = pickOf(i.id), back = !!(p && p.kind === "skip" && core && core.relistBack && core.relistBack(core.relistRec(raw), i.end, i.price, bidMax(i)) === true);
+  const z = p && p.kind === "skip" && !back ? "ゼニガメ見送り" + (p.reason ? "（" + p.reason + "）" : "") : "";
   return [i.down || "", z].filter(Boolean).join("・");
 }
 function isInstant(i) { const mx = bidMax(i); return !i.tent && !downOf(i) && i.buyNow > 0 && mx > 0 && i.buyNow <= mx && i.buyNow >= INSTANT_MIN * mx; }

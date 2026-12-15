@@ -65,6 +65,7 @@ function makeCore(DATA) {
     if (ts.has("minolta") && (ts.has("m-rokkor") || (ts.has("rokkor") && ts.has("m")))) s.add("m-rokkor");
     if (ts.has("el-nikkor") || (ts.has("el") && ts.has("nikkor"))) s.add("el-nikkor");
     if (ts.has("canon") && (ts.has("ts") || ts.has("ts-e"))) s.add("ts");
+    if (!lens && ts.has("contax") && ts.has("rts")) s.add("rts");   // Contax の RTS と戦前の Contax II・III は別の機種（appraise.series_of と同じ. 2026-12-15）
     if (!lens) { if (!(short && [...ts].some((t) => DIGI_KEEP.has(t)))) s.delete("digital"); s.delete("m.zuiko"); } return [...s].sort().join(","); };
   // マウント（appraise.mount_of と同じ）: レンズはマウントの組が両方で同じときだけ相場を当てる
   const MOUNTS = C.mounts || {}, MOUNT_TOKENS = new Set(Object.entries(MOUNTS).flatMap(([b, d]) => Object.keys(d).filter((t) => !(b === "leica" && t.length === 1))));
@@ -1218,7 +1219,7 @@ function makeCore(DATA) {
   const RANGEFINDER_Q = new RegExp(C.rangefinder || "(?!)", "i"), SLR_MOUNTS = new Set(C.slrMounts || []);
   const CONTAX_BODY_Q = new RegExp(C.contaxBody || "(?!)", "i"), CONTAX_BODY_WORDS = new Set(C.contaxBodyWords || []);
   function matchRefs(query, refs) {
-    const qt = tokensOf(query);
+    const qt = tokensOf(query), qt0 = qt;
     if (!qt.size) return [];
     const qmm = lensy(qt);
     const qAcc = ACCESSORY_RE.test(query);
@@ -1231,8 +1232,13 @@ function makeCore(DATA) {
     const qRf = RANGEFINDER_Q.test(query), qCxBody = qmm && qt.has("contax") && CONTAX_BODY_Q.test(normTitle(query));   // appraise.match_sales の qrf・qcxbody
     let scored = [];
     const soft = [];   // 出品に型の語が無く、記録に書き忘れのある型の語がある物（appraise.match_sales と同じ）
+    // 商品名の「35mm」を判の説明として外した本体の出品: 記録の焦点距離・F値の無い「35mm」も判の説明と読む（appraise.match_sales の q35・bare_35mm。2026-12-15）
+    const q35 = !qt0.has("35mm") && /(?<![\d.])35\s*mm/i.test(normTitle(query));   // 焦点距離のある出品は、その記録の時だけ出品の側に 35mm を戻す
+    const bare35 = (ts) => ts.has("35mm") && ![...ts].some((t) => t !== "35mm" && (t.endsWith("mm") || /^(?:\d{1,2}(?:\.\d+)?cm|f\d(?:\.\d+)?)$/.test(t)));
     for (const r of refs) {
-      const rt = r.tset || (r.tset = new Set(r.tokens));
+      let rt = r.tset || (r.tset = new Set(r.tokens));
+      let qt = qt0;
+      if (q35 && bare35(rt)) { if (qmm) qt = new Set([...qt0, "35mm"]); else { rt = new Set(rt); rt.delete("35mm"); } }
       if ([...qt].some((t) => THIRD.has(t) && !rt.has(t) && (qmm || !(C.thirdLensOnly || []).includes(t)))) continue;  // 12/3 に足した会社はレンズの出品の時だけ
       if ([...rt].some((t) => THIRD.has(t) && !qt.has(t))) continue;  // 逆向き（記録が社外レンズで、出品にその会社名が無い）
       const rb = [...rt].filter((t) => BRAND_SET.has(t));
@@ -1722,7 +1728,42 @@ function makeCore(DATA) {
     const f = Math.min(...fs), band = SWEET.find(([max]) => fl <= max);
     return band && f <= band[1] + 1e-9 ? band[2] : "";
   }
+  // ---- 再出品（2026-12-15 14:18 オーナー。店舗アプリも使うので @core の中. ledger_sync.relist_rec・relist_back と同じ線・test_relist が同じ例で確かめる）:
+  //      ヤフオクの再出品は同じオークションIDのまま終わりの日時が延びる. 見送り・入札の後に終わりが延びた同じ ID は、今の価格が上限入札額以下の時だけ候補に戻す.
+  //      戻すのは「金額」だけの見送り（オーナーの札・ゼニガメの「金額: 今 X が上限 Y を超え」）と入札・確認・予約の処理済みだけ. 判定・上限額・利益の計算は変えない
+  const RELIST_MIN_MS = 6 * 3600e3;   // 自動延長は5分ずつ. 再出品は前の終わりの後に1日以上
+  const ZENI_PRICE_RE = /^\s*金額\s*[:：]\s*今\s*([\d,]+)\s*円?\s*が\s*上限\s*([\d,]+)/;
+  function relistWhen(s) {
+    let t = String(s ?? "").trim().replace(/\//g, "-");
+    if (!t) return null;
+    if (/^\d{4}-\d\d-\d\d$/.test(t)) t += "T00:00";
+    t = t.replace(" ", "T");
+    if (!/(Z|[+-]\d\d:?\d\d)$/i.test(t)) t += "+09:00";   // 時差の無い物は日本時間
+    const x = Date.parse(t);
+    return Number.isFinite(x) ? x : null;
+  }
+  // 見送り（picks の1件）→ 戻してよい見送りなら照らす材料 {end}／{price}、品物の理由の見送り・推奨などは null
+  function relistRec(p) {
+    if (!p || p.mark !== "見送り") return null;
+    if ("why" in p) {
+      const parts = new Set(String(p.why || "").split("・").map((x) => x.trim()).filter(Boolean));
+      return parts.size === 1 && parts.has("金額") ? { end: p.end || "" } : null;
+    }
+    const m = String(p.reason || "").match(ZENI_PRICE_RE);
+    return m ? { price: Number(m[1].replace(/,/g, "")) } : null;
+  }
+  // null＝再出品でない（今までどおり）／true＝再出品で今の価格が上限入札額以下（戻す）／false＝再出品だが上限超え（出さない）
+  function relistBack(rec, end, price, maxBid) {
+    if (!rec) return null;
+    const o = relistWhen(rec.end), n = relistWhen(end), has = (v) => v !== null && v !== undefined && v !== "";
+    let re = false;
+    if (o != null && n != null && n - o >= RELIST_MIN_MS) re = true;
+    else if (has(rec.price) && has(price)) re = Number(price) < Number(rec.price);
+    if (!re) return null;
+    const p = Number(price), mx = Number(maxBid);
+    return has(price) && has(maxBid) && Number.isFinite(p) && Number.isFinite(mx) && mx > 0 && p <= mx;
+  }
 
-  return { stripSearchNoise, titleToQuery, tokensOf, detectFlags, matchRefs, matchKantei, calculate, judge, modelKey, ebay, median, roundDown, matchPreferMemo, isMemo, conditionOf, conditionAdjusted, conditionNote, setPartTitles, setValue, KIT_RE, sweetSpot, siblingExcludes, bodyQuery, modelQuery, cleanQuery, ebaySearchQuery, queryForTitle };
+  return { stripSearchNoise, titleToQuery, tokensOf, detectFlags, matchRefs, matchKantei, calculate, judge, modelKey, ebay, median, roundDown, matchPreferMemo, isMemo, conditionOf, conditionAdjusted, conditionNote, setPartTitles, setValue, KIT_RE, sweetSpot, siblingExcludes, bodyQuery, modelQuery, cleanQuery, ebaySearchQuery, queryForTitle, relistWhen, relistRec, relistBack };
 }
 if (typeof module !== "undefined" && module.exports) module.exports = { makeCore };
