@@ -73,7 +73,7 @@ details{margin-top:10px}summary{font-weight:700;font-size:13px;color:var(--ok);c
 .liveBar .mini{white-space:nowrap;flex:none}.liveBar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:rgba(0,0,0,.55);color:#fff;font-size:13px}
 .rec{padding:12px 0;border-bottom:1px solid var(--line)}.rec:last-child{border:0}
 .rec .t{display:flex;gap:8px;align-items:baseline}.rec .t b{flex:1;font-size:15px}.rec .n{color:var(--sub);font-size:12px;width:22px}
-.rec .buy{font-size:14px;margin:4px 0 6px 30px}.rec .buy strong{font-size:17px;color:var(--good)}
+.rec .buy{font-size:14px;margin:4px 0 6px 30px}.rec .help{font-size:12px;line-height:1.45;margin:0 0 6px 30px;padding:2px 0 2px 8px;border-left:3px solid var(--blue);color:var(--ink)}.rec .help b{font-weight:800}.rec .buy strong{font-size:17px;color:var(--good)}
 .rec .links{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:6px;margin-left:30px}
 .grp{margin:14px 0 2px;padding:6px 10px;border-radius:8px;background:var(--line);font-size:14px;color:var(--ink,inherit)}.grp:first-child{margin-top:0}.grp.setgrp{margin-top:22px;background:#fff3d6;color:#6b4e00;border:1px dashed #e0b85a}
 .recctl input{font-size:16px;padding:10px 12px}
@@ -280,7 +280,7 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
 </section>
 <section id="rec" hidden>
   <div class="card recctl">
-    <input id="recQ" type="search" placeholder="おすすめの中を探す（例: FM2・50mm）" autocomplete="off" enterkeyhint="search" aria-label="おすすめの中を探す">
+    <input id="recQ" type="search" placeholder="型で探す（例: FD 50・ai-s 85）" autocomplete="off" enterkeyhint="search" aria-label="おすすめの中を探す">
     <div class="ctlrow"><span class="l">並び</span><div class="chips" id="sortChips">
       <button class="chip" data-rsort="series" aria-pressed="true">シリーズでまとめる</button>
       <button class="chip" data-rsort="max" aria-pressed="false">上限の高い順</button>
@@ -304,7 +304,7 @@ body:has(#bid:not([hidden])){background:var(--y-bg)}
   <div class="card">
     <h2 id="recTitle">おすすめ</h2>
     <div id="recList"><div class="empty">設定タブでデータを読み込んでください</div></div>
-    <p class="s">見出しの数＝根拠あり（履歴なし）。根拠あり＝売れた記録か相場メモがある機種で、緑の金額は税込でこの値段以下なら利益の基準に届く上限（国内送料0円で計算・判定は「調べる」と同じ）。履歴なし＝今朝の候補で型は決まるが、売れた記録も相場メモも無い機種（上限は出さない・Sold を見て「調べる」で登録）。$は送料別の商品代。</p>
+    <p class="s">見出しの数＝根拠あり（履歴なし）。根拠あり＝売れた記録か相場メモがある機種で、緑の金額は税込でこの値段以下なら利益の基準に届く上限（国内送料0円で計算・判定は「調べる」と同じ）。履歴なし＝今朝の候補で型は決まるが、売れた記録も相場メモも無い機種（上限は出さない・Sold を見て「調べる」で登録）。$は送料別の商品代。見分け方＝同じメーカー・焦点距離・F値で、型により相場が1.5倍以上違う機種だけに出す刻印・仕様（メーカーの資料から）。</p>
   </div>
 </section>
 
@@ -1356,8 +1356,11 @@ const REC_VAL = { "120": 120, "250": 250, all: -Infinity };
 // 上限が千円未満の機種はおすすめに出さない（「税込30円以下なら買い」と出ていた。2026-11-28 店舗で。build_store.REC_MIN_BUY_JPY と同じ）
 const REC_MIN_BUY = 1000;
 const recNorm = (t) => String(t || "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+// 型で引く検索欄（2026-12-15 夜 オーナー承認）: 空白で区切った語を全部含む行だけ。大文字小文字・全角半角（NFKC）・ハイフン・点・スラッシュの有無はそろえる。
+// 商品名かシリーズの見出し（「Canon New FD」など）のどちらかに入っていればよい。表示だけ（額・並び・判定は同じ）
 const recQ = () => recNorm(($("recQ") || {}).value || "").split(" ").filter(Boolean);
-const recHit = (label, q) => { const t = recNorm(label), u = t.replace(/[\s\-.]/g, ""); return q.every((w) => t.includes(w) || u.includes(w.replace(/[\s\-.]/g, ""))); };
+const recFlat = (t) => t.replace(/[\s\-.\/]/g, "");
+const recHit = (label, q, head) => { const t = recNorm(label) + (head ? " " + recNorm(head) : ""), u = recFlat(t); return q.every((w) => t.includes(w) || u.includes(recFlat(w))); };
 let recCache = null;   // データ1つにつき1回だけ、枠（recCat）とカテゴリを決めておく（絞り込み・並べ替えのたびに正規表現を回さない）
 function recAll() {
   if (recCache && recCache.d === DATA) return recCache;
@@ -1378,11 +1381,11 @@ function recAll() {
 }
 const recPool = () => {
   const { recs } = recAll(), min = REC_VAL[recSel.val] ?? 120, q = recQ();
-  return recs.filter((r) => recNet(r) >= min && (recSel.kind === "all" || r._cat === recSel.kind) && (!q.length || recHit(r.label, q)));
+  return recs.filter((r) => recNet(r) >= min && (recSel.kind === "all" || r._cat === recSel.kind) && (!q.length || recHit(r.label, q, r._ln && r._ln.head)));
 };
 const nohistPool = () => {
   const { nh } = recAll(), q = recQ();
-  return nh.filter((x) => (recSel.kind === "all" || x._cat === recSel.kind) && (!q.length || recHit(x.model, q)));
+  return nh.filter((x) => (recSel.kind === "all" || x._cat === recSel.kind) && (!q.length || recHit(x.model, q, x._ln && x._ln.head)));
 };
 function renderBrands() {
   const count = {};
@@ -1511,6 +1514,7 @@ function recRow(r, i) {
   const L = linksWithCat(withEx(r.label), recIsLens(r) ? "3323" : r._cat === "digital" ? "31388" : "15230");
   return `<div class="rec" data-rec="${esc(r.label)}"><div class="t"><span class="n">${i + 1}</span><b>${esc(r.label)}${recSet(r) ? '<span class="tag">セット</span>' : ""}</b><span class="s">${r.sales ? `販売${r.sales}回` : esc(r.basis || "")}</span></div>
     <div class="buy">${buy > 0 ? `税込 <strong>${yen(buy)}</strong> 以下なら買い` : yn(false)} <span class="s">／${usdTxt}${r.profit != null ? `／過去の利益 中央値${yen(r.profit)}` : ""}${r.basis !== "販売実績" && r.sales ? "／" + esc(r.basis) : ""}</span></div>
+    ${r.help ? `<div class="help"><b>見分け方:</b> ${esc(r.help)}</div>` : ""}
     <div class="links"><button class="mini main" data-look="${esc(r.label)}">調べる</button><a class="mini" href="${L.sold}" target="_blank" rel="noopener">Sold</a><a class="mini" href="${L.now}" target="_blank" rel="noopener">Now</a><a class="mini" href="${L.pr}" target="_blank" rel="noopener">PR</a></div></div>`;
 }
 function nohistRow(x, i) {
@@ -1529,6 +1533,7 @@ let recIO = null;
 function renderRecs() {
   if (!DATA) return;
   const open = recOpen(), sort = REC_SORTS[recSel.sort] || REC_SORTS.series, bySer = sort === REC_SORTS.series;
+  if (recQ().length) for (const g of Object.keys(open)) open[g] = true;   // 型で探している間は、当たったカテゴリを全部開いて見せる（覚えた開閉は変えない）
   // シリーズの小さな区切り（「Nikon Ai-S 3」）。段（売れた記録あり・相場メモだけ…）の中で、シリーズが変わる所に1行
   const serRows = (list, row) => {
     const n = new Map(); if (bySer) for (const r of list) n.set(r._ln.head, (n.get(r._ln.head) || 0) + 1);
@@ -1579,7 +1584,9 @@ $("highChips").onclick = (e) => { const c = e.target.closest("[data-val]"); if (
 $("kindChips").onclick = (e) => { const c = e.target.closest("[data-kind]"); if (!c) return; recSel.kind = c.dataset.kind; recSave(); renderBrands(); renderRecs(); };
 $("sortChips").onclick = (e) => { const c = e.target.closest("[data-rsort]"); if (!c) return; recSel.sort = c.dataset.rsort; recSave(); renderBrands(); renderRecs(); };
 let recQTimer = null;
-$("recQ").addEventListener("input", () => { clearTimeout(recQTimer); recQTimer = setTimeout(() => { renderBrands(); renderRecs(); }, 120); });
+const LS_RECQ = "storeRecQ";   // 検索欄の今の字（この端末だけ。lsGet・lsSet は try/catch つき）
+{ const v = lsGet(LS_RECQ, ""); if (typeof v === "string" && v) $("recQ").value = v; }
+$("recQ").addEventListener("input", () => { lsSet(LS_RECQ, $("recQ").value); clearTimeout(recQTimer); recQTimer = setTimeout(() => { renderBrands(); renderRecs(); }, 120); });
 let recCtx = null;   // おすすめの［調べる］から来た機種（登録したらおすすめに戻る）
 $("recList").onclick = (e) => {
   const f = e.target.closest("[data-catfold]");

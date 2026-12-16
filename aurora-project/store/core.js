@@ -485,7 +485,8 @@ function makeCore(DATA) {
     return !!(ql && rl && ql !== rl);
   }
   function tokensOf(s) {
-    s = String(s || "").replace(/\bexc?(?=\s*\+)/gi, " ");  // 状態の「EX+」は Sigma の EX と読まない（appraise._tokens）
+    s = String(s || "").replace(/(?<![A-Za-z0-9])non[\s\-]*ttl(?![A-Za-z0-9])/gi, "nonttl");  // 「Non TTL」は M6 TTL の TTL ではない（appraise._tokens。2026-12-15）
+    s = s.replace(/\bexc?(?=\s*\+)/gi, " ");  // 状態の「EX+」は Sigma の EX と読まない（appraise._tokens）
     let q = titleToQuery(s, 20, true).normalize("NFKC").toLowerCase();
     q = q.replace(/(?<![a-z\d.])(\d+(?:\.\d+)?)\s*mm(?![a-z])/g, "$1mm").replace(/\bf\s*\/\s*(\d)/g, "f$1").replace(/[()\[\]+&]/g, " ");
     const out = new Set();
@@ -581,6 +582,7 @@ function makeCore(DATA) {
     for (const g of C.variantGroups || []) {  // 型の表の soft_one（appraise.body_type_conflict と同じ。2026-12-04）
       const vs = Object.keys(g.vars);
       if (g.soft_one && g.ctx.some((c) => qt.has(c) || rt.has(c)) && !vs.some((v) => qt.has(v)) && vs.some((v) => rt.has(v))) out = "soft";
+      else if (g.soft_both && g.ctx.some((c) => qt.has(c) || rt.has(c)) && vs.some((v) => qt.has(v)) && !vs.some((v) => rt.has(v))) out = "soft";  // 出品にだけ型の語（2026-12-15）
     }
     // Nikon AF 28mm F2.8 の New と D: 出品にどちらも無ければ型違いの記録（appraise.body_type_conflict と同じ。2026-12-05）
     if ((qt.has("nikon") || qt.has("nikkor")) && (qt.has("af") || rt.has("af")) && !qt.has("new") && !qt.has("d") && (rt.has("new") || rt.has("d"))
@@ -667,6 +669,7 @@ function makeCore(DATA) {
         if ((qt.has("ae") || qt.has("mm")) && !["ae", "mm"].some((f) => qt.has(f) && fam.has(f))) return true;  // 「AE」「MM」とだけ書いた出品の系統が違う
         continue;
       }
+      if (g.soft_both && !qv !== !rv) continue;  // 片方にだけ型の語 → bodyTypeConflict が soft にする（appraise.variants_conflict。2026-12-15）
       if (g.strict ? qv !== rv : qv && rv && qv !== rv) return true;
     }
     return false;
@@ -675,7 +678,7 @@ function makeCore(DATA) {
   const VLABEL = C.variantLabels || { newfd: "New FD", ssc: "SSC", sc: "SC", nonai: "Non-Ai", ai: "Ai", "ai-s": "Ai-S", aikai: "Ai改" };  // appraise.VARIANT_LABELS
   function variantOf(toks) {
     for (const g of C.variantGroups) {
-      if (!g.ctx.some((c) => toks.has(c))) continue;
+      if (g.match_only || !g.ctx.some((c) => toks.has(c))) continue;  // 照合だけの型（appraise.variant_of。2026-12-15）
       const found = Object.keys(g.vars).filter((v) => toks.has(v));
       if (found.length !== 1) continue;
       const v = found[0];
@@ -689,7 +692,7 @@ function makeCore(DATA) {
     const toks = tokensOf(query + " " + (title || ""));
     let words = query.split(" ").filter(Boolean);
     for (const g of C.variantGroups) {
-      if (!g.ctx.some((c) => toks.has(c))) continue;
+      if (g.match_only || !g.ctx.some((c) => toks.has(c))) continue;  // 照合だけの型（appraise.ebay_search_query。2026-12-15）
       const found = Object.keys(g.vars).filter((v) => toks.has(v));
       if (found.length !== 1) continue;
       const v = found[0], disp = g.vars[v];
@@ -1218,10 +1221,25 @@ function makeCore(DATA) {
   }
   const RANGEFINDER_Q = new RegExp(C.rangefinder || "(?!)", "i"), SLR_MOUNTS = new Set(C.slrMounts || []);
   const CONTAX_BODY_Q = new RegExp(C.contaxBody || "(?!)", "i"), CONTAX_BODY_WORDS = new Set(C.contaxBodyWords || []);
+  // フィルムの判の mm（appraise.film_mm_tokens と同じ。2026-12-15）: 「Leica M3 35mm Rangefinder Film Camera」の 35mm は焦点距離でない
+  const FILM_MM_F_AFTER_RE = /^\s*(?:f\s*\/?\s*\d|1\s*:\s*\d)/i;
+  function filmMm(text) {
+    const t = normTitle(text), film = new Set(), lens = new Set();
+    if (LENS_WORD_RE.test(t)) return film;
+    for (const m of t.matchAll(/(?<![\d.])(\d+(?:-\d+)?)\s*mm(?![a-z])/gi)) {
+      const rest = t.slice(m.index + m[0].length);
+      if (FILM_AFTER_RE.test(rest)) film.add(m[1] + "mm");
+      else if (FILM_MM_F_AFTER_RE.test(rest)) lens.add(m[1] + "mm");
+    }
+    for (const x of lens) film.delete(x);
+    return film;
+  }
+  const minusSet = (a, b) => new Set([...a].filter((t) => !b.has(t)));
   function matchRefs(query, refs) {
-    const qt = tokensOf(query), qt0 = qt;
-    if (!qt.size) return [];
-    const qmm = lensy(qt);
+    const qt0 = tokensOf(query);
+    if (!qt0.size) return [];
+    const qmm0 = lensy(qt0), qFilm = new Set([...filmMm(query)].filter((t) => qt0.has(t)));
+    const qt = qt0, qmm = qmm0;   // 行ごとに外す時は for の中の qt・qmm
     const qAcc = ACCESSORY_RE.test(query);
     const qFinder = FINDER_Q_RE.test(query);
     const qSet = isSetTitle(query) || bodyLensQuery(query), qMf = mfSetTitle(query), qAccQ = ACCESSORY_Q_RE.test(query), qCam = cameraListing(query);
@@ -1236,14 +1254,19 @@ function makeCore(DATA) {
     const q35 = !qt0.has("35mm") && /(?<![\d.])35\s*mm/i.test(normTitle(query));   // 焦点距離のある出品は、その記録の時だけ出品の側に 35mm を戻す
     const bare35 = (ts) => ts.has("35mm") && ![...ts].some((t) => t !== "35mm" && (t.endsWith("mm") || /^(?:\d{1,2}(?:\.\d+)?cm|f\d(?:\.\d+)?)$/.test(t)));
     for (const r of refs) {
-      let rt = r.tset || (r.tset = new Set(r.tokens));
-      let qt = qt0;
-      if (q35 && bare35(rt)) { if (qmm) qt = new Set([...qt0, "35mm"]); else { rt = new Set(rt); rt.delete("35mm"); } }
+      let qt = qt0, qmm = qmm0, rt = r.tset || (r.tset = new Set(r.tokens));
+      if (q35 && bare35(rt)) { if (qmm0) qt = new Set([...qt0, "35mm"]); else { rt = new Set(rt); rt.delete("35mm"); } }
       if ([...qt].some((t) => THIRD.has(t) && !rt.has(t) && (qmm || !(C.thirdLensOnly || []).includes(t)))) continue;  // 12/3 に足した会社はレンズの出品の時だけ
       if ([...rt].some((t) => THIRD.has(t) && !qt.has(t))) continue;  // 逆向き（記録が社外レンズで、出品にその会社名が無い）
       const rb = [...rt].filter((t) => BRAND_SET.has(t));
       if (rb.length && !rb.some((t) => qt.has(t))) continue;
-      if (qmm !== lensy(rt)) continue;
+      if (qmm !== lensy(rt)) {
+        // 片方だけがフィルムの判の mm（「35mm Film Camera」）でレンズと読まれていたら、外して比べ直す（ボディどうし。appraise.match_sales と同じ）
+        if (r.film === undefined) r.film = new Set([...filmMm(r.title || "")].filter((t) => rt.has(t)));
+        if (r.compact === undefined) r.compact = COMPACT_Q_RE.test(r.title || "");   // レンズ一体のコンパクトは今までどおり
+        if (!(qFilm.size || r.film.size) || lensy(minusSet(qt, qFilm)) !== lensy(minusSet(rt, r.film)) || COMPACT_Q_RE.test(query) || r.compact) continue;
+        qt = minusSet(qt, qFilm); rt = minusSet(rt, r.film); qmm = lensy(qt);
+      }
       if (r.acc && !qAcc) continue;
       if (r.accq === undefined) r.accq = ACCESSORY_Q_RE.test(r.title || "");
       if (r.accq !== qAccQ) continue;
