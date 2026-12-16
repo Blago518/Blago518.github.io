@@ -53,7 +53,7 @@ function makeCore(DATA) {
   }
   const GENS = new Set(C.generations), PREMIUM = new Set(C.premium), SERIES = new Set(C.series || []);
   // 系統の語（appraise.series_of と同じ）: Zuiko Digital・M.Zuiko と OM Zuiko、Rolleicord と Rolleiflex は別物
-  const canonL = (ts) => ts.has("l") && ts.has("canon");  // Canon の L レンズ（appraise.canon_l）
+  const canonL = (ts) => ts.has("l") && ts.has("canon") && [...ts].some((t) => t.endsWith("mm") || /^\d{1,2}(?:\.\d+)?cm$/.test(t));  // Canon の L レンズ（appraise.canon_l。焦点距離の無い「Lマウント」の L は除く・2026-12-16）
   // デジタルのコンパクトの系統（IXY・PowerShot・COOLPIX など。appraise.DIGITAL_SERIES と同じ。2026-12-07 IXY DIGITAL L2 に Canon L2 の額が当たった）
   const DIGI = new Set(C.digitalSeries || []), DIGI_KEEP = new Set(C.digitalKeep || []), PEN = new Set(C.penWords || []);
   // PEN（カメラの系統）・M-Rokkor・EL-NIKKOR（appraise.series_of と同じ。2026-12-07 PEN S に G.Zuiko 35mm、MD 28mm に M-Rokkor、EL-NIKKOR に Nikkor-W の額が当たった）
@@ -203,7 +203,8 @@ function makeCore(DATA) {
         && !(low.length === 4 && tokens.length && KEEP4_AFTER.has(tokens[tokens.length - 1].toLowerCase()))) continue;  // COOLPIX 4500 の4桁は型番
       if (/^no\.?\d+$/.test(low)) continue;
       if (isStockCode(tok, m.index < firstBrand, m.index > 0 && t[m.index - 1] === "\u0001")) continue;  // 出品者の管理番号は検索語に入れない
-      const line = low.replace(/^[a-z]\./, "");
+      let line = low.replace(/^[a-z]\./, "");
+      if (!C.lensLines[line] && line.includes("-")) line = line.slice(line.lastIndexOf("-") + 1);   // super-takumar・m-rokkor（appraise と同じ。2026-12-16）
       if (C.lensLines[line]) brand = brand || C.lensLines[line];
       if (C.brandsEn[low]) {
         brand = brand || C.brandsEn[low];
@@ -1167,7 +1168,14 @@ function makeCore(DATA) {
     const sa = a ? a.split("|") : [], sb = b ? b.split("|") : [];
     const diff = sa.filter((x) => !sb.includes(x)).concat(sb.filter((x) => !sa.includes(x)));
     if (diff.length === 1 && diff[0] === "af" && qt.has("sigma") && rt.has("sigma") && anyIn(sa.includes("af") ? rt : qt, SIGMA_AF_ERA)) return false;
+    if (diff.length === 1 && diff[0] === "af" && afOnlyBody(qt, rt)) return false;   // AF のボディしか無い Nikon の型（F100・F5・F4. appraise.af_only_body。2026-12-16）
     return true;
+  }
+  const AF_ONLY_BODIES = new Set(C.afOnlyBodies || []), REC_DESC = new Set(C.recDescWords || []);
+  function afOnlyBody(qt, rt) {   // 両方が Nikon のボディで、同じ「AF のボディしか無い型」の語を持つか（appraise.af_only_body）
+    if (lensy(qt) || lensy(rt) || !qt.has("nikon") || !rt.has("nikon")) return false;
+    const a = [...qt].filter((t) => AF_ONLY_BODIES.has(t)).sort().join("|"), b = [...rt].filter((t) => AF_ONLY_BODIES.has(t)).sort().join("|");
+    return !!a && a === b;
   }
 
   // カタカナの間の横棒は長音（「ケ-ス」。appraise.detect_flags と同じ。2026-11-26）
@@ -1294,17 +1302,25 @@ function makeCore(DATA) {
       // 実績側の英字の語（メーカー・レンズ銘など）が1つも無ければ別物（YASHICA 35mm 2.8 に ALPA 35mm 2.8 が当たっていた）
       if (![...rt].some((t) => !/\d/.test(t) && !COLORS.has(t) && !MARK_TOKENS.includes(t) && qt.has(t))) continue;
       // 型の無い出品に、書き忘れのある型の記録（soft）: その型の語は「そろうこと」と重なりの割合に数えない（appraise.match_sales）
-      const lm1 = !!leicaMountOf(rt) && !leicaMountOf(qt);   // Leica のマウントは記録にだけ書いてあれば数えない（appraise.match_sales と同じ。2026-12-09）
-      const isSoft = bodyTypeConflict(qt, rt) === "soft", m3 = mount3OneSided(qt, rt), skip = (t) => WEAK_TOKENS.has(t) || (isSoft && SOFT_TOKENS.has(t)) || (m3 && MOUNT3_SKIP.has(t)) || (lm1 && !!(MOUNTS.leica || {})[t]);
+      const lmq = leicaMountOf(qt), lmr = leicaMountOf(rt);
+      const lm1 = !!lmr && (!lmq || lmq === lmr);   // Leica のマウントは記録にだけ書いてあれば・同じマウントなら数えない（appraise.match_sales と同じ。2026-12-09・12-16）
+      const m42 = rt.has("m42") && pentaxMount(qt).includes("M42");   // Takumar は M42（2026-12-16）
+      const isSoft = bodyTypeConflict(qt, rt) === "soft", m3 = mount3OneSided(qt, rt), skip = (t) => WEAK_TOKENS.has(t) || (isSoft && SOFT_TOKENS.has(t)) || (m3 && MOUNT3_SKIP.has(t)) || (lm1 && !!(MOUNTS.leica || {})[t]) || (m42 && t === "m42");
       const digits = new Set([...rt].filter((t) => /\d/.test(t) && !skip(t)));
       if (!sub(digits, qt)) continue;
       if (!digits.size) {
-        const core = new Set([...rt].filter((t) => !COLORS.has(t) && !WEAK_TOKENS.has(t) && !LENS_GEN_TOKENS.includes(t) && !(isSoft && SOFT_TOKENS.has(t))));
+        const core = new Set([...rt].filter((t) => !COLORS.has(t) && !WEAK_TOKENS.has(t) && !LENS_GEN_TOKENS.includes(t) && !REC_DESC.has(t) && !(isSoft && SOFT_TOKENS.has(t))));
         if (![...core].some((t) => !BRAND_SET.has(t)) || !sub(core, qt)) continue;
       }
       let counted = new Set([...rt].filter((t) => !MARK_TOKENS.includes(t) && !skip(t)));  // 印の語（di-ii・da* など）は重なりの割合に数えない（appraise.match_sales）
       if (!counted.size) counted = rt;
-      const score = inter(counted, qt) / counted.size;
+      let score = inter(counted, qt) / counted.size;
+      if (score < 0.6 && !isSoft) {
+        // 記録の説明の語（Film Camera・Point & Shoot）を除いた残りの語が出品に全部ある時だけ当てる（appraise.REC_DESC_WORDS。2026-12-16）
+        const rest = [...counted].filter((t) => !REC_DESC.has(t));
+        if (r.tlens === undefined) { const tt = tokensOf(r.title || ""); r.tlens = lensy(minusSet(tt, filmMm(r.title || ""))); }   // 検索語で切れたレンズの組（appraise.rec_title_lens_gap）
+        if (rest.length && rest.length !== counted.size && rest.every((t) => qt.has(t)) && !(r.tlens && !lensy(rt)) && (lensy(rt) || !LENS_WORD_RE.test(query))) score = 0.6;   // レンズの語もある出品（組かもしれない）にはボディの記録を使わない
+      }
       if (score >= 0.6) (isSoft ? soft : scored).push([score, r]);
     }
     // 型の無い出品: 型の無い記録があればそれだけ. 1つも無い時は今までどおり型のある記録も当てる（返す配列に soft の印）
@@ -1690,7 +1706,8 @@ function makeCore(DATA) {
   const SET_MARK_RE = /[＋+＆、]|(?<!\d),|,(?!\d)|&(?!\s*shoot)|\sと\s|\s(?:and|with)\s|セット|キット|\bkit\b/i;
   // 組の区切りに見えて組ではない「＋」（appraise.SET_CLEAN_RES と同じ）
   const SET_CLEAN_RES = [/\[[^\]]*\]/g, /(?<=[A-Za-z])\++\d*(?=\s|$)/g, /\+\s*(?:hood|cap|caps|case|strap|filter|box|manual)\b/gi,
-    /(?:\bwith|(?<![A-Za-z])w\/)\s*(?:box|hood|cap|caps|case|strap|filter|manual)\b/gi];   // 「Lens With Box」も付属品（2026-12-09）
+    /(?:\bwith|(?<![A-Za-z])w\/)\s*(?:box|hood|cap|caps|case|strap|filter|manual)\b/gi,   // 「Lens With Box」も付属品（2026-12-09）
+    /\/\s*[A-Z]{1,2}\d{3,5}\s*$/g];   // 末尾の「/A2845」はストアの管理番号（2026-12-16）
   const FINDER_REC_RE = /(?<!range)(?<!range )(?<!range-)(?<!\bae)(?<!\bae )(?<!\bae-)\b(?:view\s*)?finder\b/i, FINDER_Q_RE = /(?<!レンジ)(?<!レンジ )(?<!AE)(?<!AE )(?<!AE-)ファインダー|(?<!range)(?<!range )(?<!range-)(?<!\bae)(?<!\bae )(?<!\bae-)\b(?:view\s*)?finder\b/i;   // appraise.FINDER_REC_RE・FINDER_Q_RE
   function setPartsLoose(title) {  // appraise._set_parts_loose と同じ
     let t = normTitle(title || "");
