@@ -541,6 +541,7 @@ function makeCore(DATA) {
       t = t.replace(/^[.\-]+|[.\-]+$/g, "");
       if (!t || NOISE.has(t) || t === "body" || t === "lens" || t === "本体") continue;
       if (/^\d{1,2}\.\d$/.test(t)) t = "f" + t;
+      if (/^f\d{1,2}\.0$/.test(t)) t = t.slice(0, -2);  // f2.0 → f2（appraise._tokens。2026-12-17）
       const cm = t.match(/^(\d{1,2}(?:\.\d)?)cm$/);
       if (cm) t = `${Math.round(parseFloat(cm[1]) * 10)}mm`;  // 5cm → 50mm（appraise._tokens と同じ。2026-12-04）
       if (t === "ais" || t === "ai-s") t = "ai-s";
@@ -1256,7 +1257,9 @@ function makeCore(DATA) {
     const t = normTitle(title || "");
     return LEICA_WORD_RE.test(t) && LENS_LEN_RE.test(t) && LEICA_BODY_RE.test(t);
   }
-  const bodyLensQuery = (query) => PAIR_W_RE.test(normTitle(query || "")) || leicaBodyLens(query);
+  // レンズキットの語（キット・doubleZoomKIT・LensKit。appraise.KIT_WORD_RE。2026-12-18）の出品も組と読む（キットの記録を当ててよい）
+  const KIT_WORD_RE = new RegExp(G.kitWord || "(?!)", "i");
+  const bodyLensQuery = (query) => { const t = normTitle(query || ""); return PAIR_W_RE.test(t) || leicaBodyLens(query) || KIT_WORD_RE.test(t); };
   // 機種名の無い記録（メーカー・色・焦点距離・F値だけ）は、レンズの語の無いカメラ本体の出品に当てない（appraise.camera_listing・bare_lens_record と同じ）
   const CAMERA_WORD_RE = new RegExp(G.cameraWord || "(?!)", "i"), LENS_WORD_RE = new RegExp(G.lensWord || "(?!)", "i"), LENS_SPEC_RE = /^(?:f?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:mm|cm)?|f)$/i;
   function cameraListing(title) {
