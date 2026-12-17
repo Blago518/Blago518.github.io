@@ -88,6 +88,7 @@ details{margin-top:10px}summary{font-weight:700;font-size:13px;color:var(--ok);c
 .rser{margin:10px 0 0;padding:3px 8px;border-left:4px solid var(--blue);font-size:13px;font-weight:800;color:var(--ink)}.rser .s{font-weight:600;color:var(--sub)}
 .rsub.memo{background:#e6eefc}.rsub.est{background:#f3ecdc}.rsub.nohist{background:#fff3d6;color:#6b4e00}
 .rec .tag{font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;background:#fff3d6;color:#6b4e00;margin-left:4px;white-space:nowrap}
+.rec .hd{font-size:12px;font-weight:900;border-radius:6px;padding:1px 6px;background:#1f3a8a;color:#fff;margin-right:6px;white-space:nowrap}
 .rec .chk2{font-size:14px;font-weight:800;color:var(--warn)}
 .recmore{display:block;width:100%;margin:10px 0 4px;min-height:44px;border:0;border-radius:10px;background:var(--soft);color:#14415a;font-size:14px;font-weight:800}
 #toTop{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:6;min-height:48px;padding:0 18px;border:0;border-radius:99px;background:var(--navy);color:#fff;font-size:15px;font-weight:800;box-shadow:0 4px 14px #0004}
@@ -1512,7 +1513,7 @@ function recRow(r, i) {
     usdTxt = `✓ Sold $${ck.usd}${ck.cond ? "（" + esc(ck.cond) + "）" : ""} で計算`;
   }
   const L = linksWithCat(withEx(r.label), recIsLens(r) ? "3323" : r._cat === "digital" ? "31388" : "15230");
-  return `<div class="rec" data-rec="${esc(r.label)}"><div class="t"><span class="n">${i + 1}</span><b>${esc(r.label)}${recSet(r) ? '<span class="tag">セット</span>' : ""}</b><span class="s">${r.sales ? `販売${r.sales}回` : esc(r.basis || "")}</span></div>
+  return `<div class="rec" data-rec="${esc(r.label)}"><div class="t"><span class="n">${i + 1}</span><b>${r.head ? `<span class="hd">${esc(r.head)}</span>` : ""}${esc(r.label)}${recSet(r) ? '<span class="tag">セット</span>' : ""}</b><span class="s">${r.sales ? `販売${r.sales}回` : esc(r.basis || "")}</span></div>
     <div class="buy">${buy > 0 ? `税込 <strong>${yen(buy)}</strong> 以下なら買い` : yn(false)} <span class="s">／${usdTxt}${r.profit != null ? `／過去の利益 中央値${yen(r.profit)}` : ""}${r.basis !== "販売実績" && r.sales ? "／" + esc(r.basis) : ""}</span></div>
     ${r.help ? `<div class="help"><b>見分け方:</b> ${esc(r.help)}</div>` : ""}
     <div class="links"><button class="mini main" data-look="${esc(r.label)}">調べる</button><a class="mini" href="${L.sold}" target="_blank" rel="noopener">Sold</a><a class="mini" href="${L.now}" target="_blank" rel="noopener">Now</a><a class="mini" href="${L.pr}" target="_blank" rel="noopener">PR</a></div></div>`;
