@@ -324,7 +324,7 @@ function makeCore(DATA) {
   const LENS_GEN_GROUPS = LG.groups || [], LENS_GEN_DROP = LG.drop || {}, LENS_GEN_TOKENS = (LG.marks || []).map((x) => x[1]);
   const NIKON_AF_GEN = LG.afGen || [], NIKON_PRE_AI_RE = new RegExp("^(?:" + (LG.preAi || "(?!)") + ")$");
   const lensGenMarks = (nf) => LENS_GEN_RE.filter(([c, , r]) => c.test(nf) && r.test(nf)).map((x) => x[1]).sort();
-  const MARK_TOKENS = ["di-ii", "di-iii", "da*", "fa*", "dr-not", "sony-a", "sony-e"].concat(LENS_GEN_TOKENS);
+  const MARK_TOKENS = ["di-ii", "di-iii", "da*", "fa*", "dr-not", "sony-a", "sony-e", "namedlate"].concat(LENS_GEN_TOKENS);
   // Sony のレンズの G Master と、A マウント・E マウントの印（appraise.SONY_MARKS と同じ式。2026-12-03）
   const SONY_MARKS = [
     ["gm", /(?<![A-Za-z0-9])G\s*-?\s*(?:Master(?![a-z])|マスター)|(?<![A-Za-z0-9])GM(?![A-Za-z0-9])|(?<![A-Za-z0-9])SEL\d+[A-Z0-9]*GM\d?(?![A-Za-z])/i],
@@ -589,6 +589,9 @@ function makeCore(DATA) {
   // ボディの型違い（appraise.BODY_TYPES・body_type_conflict と同じ。表は consts.bodyTypes。2026-12-03）
   const BODY_TYPES = C.bodyTypes || [], TYPE_NOTE = C.typeNote || "";
   const bodyRowOn = (g, toks) => g.base.some((b) => toks.has(b)) && !(g.body && lensy(toks));
+  // 型の語の無い出品で、別の型を当てない系統（strict。Canon F-1）か（appraise.strict_unclear）
+  const strictUnclear = (tk) => BODY_TYPES.some((g) => g.strict && bodyRowOn(g, tk) && g.brands.some((b) => tk.has(b))
+    && !(g.sure || Object.keys(g.soft)).concat(Object.keys(g.hard), g.plain).some((w) => tk.has(w)));   // sure: 名前で型が決まる語（New・F-1N）
   function bodyTypeConflict(qt, rt) {
     let out = "";
     const pick = (toks, d) => Object.keys(d).filter((k) => toks.has(k)).sort().join("|");
@@ -597,7 +600,7 @@ function makeCore(DATA) {
       if (pick(qt, g.hard) !== pick(rt, g.hard)) return "hard";
       const sq = pick(qt, g.soft), sr = pick(rt, g.soft);
       if (sq !== sr) {
-        if (sq || g.plain.some((w) => qt.has(w))) return "hard";
+        if (sq || g.plain.some((w) => qt.has(w)) || g.strict) return "hard";   // strict（Canon F-1）は型の無い出品にも別の型を当てない（appraise.body_type_conflict）
         out = "soft";
       }
       const wq = pick(qt, g.weak), wr = pick(rt, g.weak);
@@ -1375,8 +1378,10 @@ function makeCore(DATA) {
       if (score >= 0.6) (isSoft ? soft : scored).push([score, r]);
     }
     // 型の無い出品: 型の無い記録があればそれだけ. 1つも無い時は今までどおり型のある記録も当てる（返す配列に soft の印）
-    const useSoft = !scored.length;
-    if (useSoft) scored = soft;
+    // Canon F-1 の型の無い出品（strict）は、型の無い記録も確認してから（appraise.strict_unclear。2026-12-18）
+    const noPlain = !scored.length;
+    if (noPlain) scored = soft;
+    const useSoft = noPlain || strictUnclear(qt0);
     for (const tier of [0, 1, 2, 3]) {  // 3 = リサーチ（推定）
       const c = scored.filter(([, r]) => r.tier === tier);
       if (c.length) { const out = c.sort((a, b) => b[0] - a[0]).slice(0, 10).map(([, r]) => r); if (useSoft) out.soft = true; return out; }
