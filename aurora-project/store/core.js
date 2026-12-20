@@ -136,8 +136,11 @@ function makeCore(DATA) {
     }
     return out;
   }
+  // 全角→半角、「５０ミリ」「50㎜」→ 50mm、「80～200ｍｍ」「80〜200mm」「80 - 200 mm」→ 80-200mm（appraise.norm_title・ZOOM_RANGE_RE と同じ。2026-12-18 ワニノコ）
+  const ZOOM_RANGE = /(?<![A-Za-z\d.])(\d{1,4})\s*(?:mm\s*)?[~〜\-‐‑‒–—―−ー]\s*(\d{1,4})\s*mm(?![A-Za-z])/gi;
+  const normTitle = (text) => String(text || "").normalize("NFKC").replace(/(\d)\s*(?:ミリ|㎜)/g, "$1mm").replace(ZOOM_RANGE, "$1-$2mm");
   function titleToQuery(title, maxTokens = 7, match = false) {   // match = 照合用（tokensOf・modelKey。型の書き方もそろえる。appraise.title_to_query）
-    let t = stripSearchNoise(title.normalize("NFKC").replace(/(\d)\s*(?:ミリ|㎜)/g, "$1mm"));   // 「３００ミリ」→ 300mm（appraise.title_to_query と同じ。2026-12-08）
+    let t = stripSearchNoise(normTitle(title));   // 「３００ミリ」→ 300mm（appraise.title_to_query と同じ。2026-12-08）
     for (const [re, rep] of TITLE_FIXES) t = t.replace(re, rep);
     t = t.replace(/\/[A-Z]{1,2}\d{3}\s*$/, " ");
     // 閉じていない括弧の後ろにメーカー名が2つ以上並ぶのは検索に引っかけるための語（appraise.title_to_query と同じ。2026-11-26）
@@ -1716,7 +1719,7 @@ function makeCore(DATA) {
   const FILM_AFTER_RE = new RegExp((C.filmFormatAfter || "(?!)").replace("(?i)", ""), "i");  // 古い相場データ（11/18 より前）に無くても止まらない
   const F_BEFORE_RE = new RegExp("(?:\\d+(?:\\.\\d+)?\\s*(?:mm)?|" + (C.lensWords || "(?!)") + ")\\s*[/,:]?\\s*$", "i");
   const BODY_SKIP = new Set(C.bodyCodeSkip || []), BODY_OK = new Set(C.bodyCodeOk || []);
-  const normTitle = (text) => String(text || "").normalize("NFKC").replace(/(\d)\s*(?:ミリ|㎜)/g, "$1mm");
+
   function lensMmSpans(text) {
     const t = normTitle(text), out = [];
     for (const m of t.matchAll(/(?<![\d.])(\d+(?:-\d+)?)\s*mm(?![a-z])/gi))
