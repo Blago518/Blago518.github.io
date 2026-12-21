@@ -778,7 +778,7 @@ function makeCore(DATA) {
     ["canon", ["ae-1"], ["program", "p"], ["-Program"]], ["canon", ["af35m"], ["ii", "iii"], ["-II", "-III"]],
     ["pentax", ["me"], ["super", "f"], ["-Super"]], ["olympus", ["pen", "f"], ["ft", "fv"], ["-FT", "-FV"]],
     ["rollei", ["35"], ["s", "se", "t", "te", "led", "classic", "35s", "35se", "35t", "35te"], ["-35S", "-35SE", "-35T", "-35TE", "-SE", "-TE", "-LED", "-Classic"]],
-    ["fujifilm", ["klasse"], ["s", "w"], ['-"Klasse S"', '-"Klasse W"']], ["fuji", ["klasse"], ["s", "w"], ['-"Klasse S"', '-"Klasse W"']]];
+    ["fujifilm", ["klasse"], ["s", "w", "klasses", "klassew"], ['-"Klasse S"', '-"Klasse W"']], ["fuji", ["klasse"], ["s", "w", "klasses", "klassew"], ['-"Klasse S"', '-"Klasse W"']]];
   function bodyExcludes(qt) {
     const t = [...qt];
     for (const [brand, need, keep, words] of COMPACT_FAMILIES) {
@@ -1366,6 +1366,22 @@ function makeCore(DATA) {
     return none;
   }
 
+  // ボディの型の語が違う（appraise.set_body_model_conflict・SET_BODY_MODELS。2026-12-21 「Nikon FA + New Nikkor 50mm」に「Nikon SP + 50mm 1.4」）
+  const EXTRA_FLASH_RE = new RegExp(G.extraFlash || "(?!)", "i"), BODY_CTX_RE = new RegExp(G.bodyCtx || "(?!)", "i");
+  function setBodyModelConflict(qt, rt, qBodyCtx, rBodyCtx) {
+    for (const g of G.setBodyModels || []) {
+      if (!qt.has(g.brand) || !rt.has(g.brand) || !g.need.every((t) => qt.has(t) && rt.has(t))) continue;
+      if (g.one && !(qBodyCtx && rBodyCtx)) continue;
+      const a = g.words.filter((t) => qt.has(t)), b = g.words.filter((t) => rt.has(t));
+      if ((g.one ? (a.length || b.length) : (a.length && b.length)) && a.join(" ") !== b.join(" ")) return true;
+    }
+    return false;
+  }
+  function zmContaxConflict(qt, rt) {   // Zeiss ZM（ライカ M）と Contax は別のマウント（appraise.zm_contax_conflict。2026-12-21）
+    if (qt.has("zm") === rt.has("zm")) return false;
+    return (qt.has("zm") ? rt : qt).has("contax");
+  }
+
   function matchRefs(query, refs) {
     const qt0 = tokensOf(query);
     if (!qt0.size) return [];
@@ -1382,6 +1398,7 @@ function makeCore(DATA) {
     // 数字の無いボディの型（Canon P・Nikon F・Pen-F. appraise.bare_body_part。2026-12-19c）
     const bareBodyPart = (part) => { const m = BARE_BODY_PART_RE.exec(String(part || "").replace(/#\S+/g, " ")); return !!m && hasBrand(m[1]) && !ACCESSORY_RE.test(m[1]); };
     const qBody = qSet && (setPartsLoose(query).some(setBodyPart) || normTitle(query).split(/\s*[＋+]\s*|\s\/\s/).some(bareBodyPart));
+    const qBodyCtx = BODY_CTX_RE.test(query) || !qmm0;   // appraise.match_sales の qbodyctx（2026-12-21）
     const qRf = RANGEFINDER_Q.test(query), qCxBody = qmm && qt.has("contax") && CONTAX_BODY_Q.test(normTitle(query));   // appraise.match_sales の qrf・qcxbody
     const qMulti = multiQty(query);   // 同じ物の複数（×2・2台。appraise.match_sales の qmulti。2026-12-19c）
     const qBil = qmm0 && bodyInLens(query, qt0).length > 0;   // 区切りの無いボディ＋レンズの組（appraise.match_sales の qbil。2026-12-19b）
@@ -1395,8 +1412,14 @@ function makeCore(DATA) {
       if (q35 && bare35(rt)) { if (qmm0) qt = new Set([...qt0, "35mm"]); else { rt = new Set(rt); rt.delete("35mm"); } }
       if ([...qt].some((t) => THIRD.has(t) && !rt.has(t) && (qmm || !(C.thirdLensOnly || []).includes(t)))) continue;  // 12/3 に足した会社はレンズの出品の時だけ
       if ([...rt].some((t) => THIRD.has(t) && !qt.has(t))) continue;  // 逆向き（記録が社外レンズで、出品にその会社名が無い）
-      const rb = [...rt].filter((t) => BRAND_SET.has(t));
+      let rb = [...rt].filter((t) => BRAND_SET.has(t));
+      // Leitz は Leica の会社の名前（Leitz Minolta は別. appraise.match_sales。2026-12-21）
+      if (rb.length === 1 && rb[0] === "leica" && qt.has("leitz") && !qt.has("minolta") && !rt.has("minolta")) rb = [];
       if (rb.length && !rb.some((t) => qt.has(t))) continue;
+      if (zmContaxConflict(qt0, rt)) continue;   // 2026-12-21
+      if (EXTRA_FLASH_RE.test(r.title || "") && !EXTRA_FLASH_RE.test(query)) continue;   // 記録にだけストロボ（appraise.EXTRA_FLASH_RE。2026-12-21）
+      if (r.bodyCtx === undefined) r.bodyCtx = BODY_CTX_RE.test(r.title || "") || !lensy(new Set(r.tokens || []));
+      if (setBodyModelConflict(qt0, rt, qBodyCtx, r.bodyCtx)) continue;   // ボディの型の語が違う（2026-12-21）
       if ((G.compactSeries || []).some((w) => rt.has(w)) && !qSeries) continue;   // シリーズの語（μ）が記録にだけある（appraise.match_sales。2026-12-20）
       let cs = null;
       if (qmm !== lensy(rt)) {   // 本体の出品の判の「35mm」・レンズ一体のコンパクトの記録の焦点距離（appraise.match_sales。2026-12-20）
