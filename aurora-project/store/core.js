@@ -537,6 +537,7 @@ function makeCore(DATA) {
     const ql = sigmaLine(qt), rl = sigmaLine(rt);
     return !!(ql && rl && ql !== rl);
   }
+  const L39_WORD_RE = new RegExp(C.l39Word || "(?!)", "i"), L_DIGITAL_RE = new RegExp(C.lDigital || "(?!)", "i");
   function tokensOf(s) {
     s = String(s || "").replace(/(?<![A-Za-z0-9])non[\s\-]*ttl(?![A-Za-z0-9])/gi, "nonttl");  // 「Non TTL」は M6 TTL の TTL ではない（appraise._tokens。2026-12-15）
     s = s.replace(/\bexc?(?=\s*\+)/gi, " ");  // 状態の「EX+」は Sigma の EX と読まない（appraise._tokens）
@@ -562,6 +563,8 @@ function makeCore(DATA) {
     // カタカナの Leica のレンズの名前・DR、Pentax の DA★・FA★、Tamron の Di II・Di III の印（appraise._tokens と同じ。2026-12-03）
     const nf = String(s).normalize("NFKC");
     for (const [kana, word] of Object.entries(LEICA_KANA)) if (nf.includes(kana)) out.add(word);
+    if (!out.has("nikon") && ((out.has("nippon") && out.has("kogaku")) || has(out, (t) => t === "nikkor" || t.startsWith("nikkor-")))) out.add("nikon");   // appraise._tokens（2026-12-21）
+    if (out.has("l") && L39_WORD_RE.test(nf) && !L_DIGITAL_RE.test(nf)) { out.delete("l"); out.add("l39"); }   // 「ライカLマウント」は L39（appraise._tokens。2026-12-21）
     if (/(?<![新])旧(?!\s*(?:ロゴ|箱|パッケージ))/.test(nf)) out.add("kyu");   // appraise._tokens と同じ（minoltaGConflict が見る）
     for (const m of nf.matchAll(PENTAX_STAR_RE)) out.add(m[1].toLowerCase() + "*");
     if (LEICA_NOT_DR_RE.test(nf)) { out.add("dr-not"); if (/沈胴|沈鏡胴/.test(nf)) out.add("collapsible"); if (/固定鏡[胴筒]/.test(nf)) out.add("rigid"); }   // 沈胴と固定鏡胴は別の型（2026-12-10）
@@ -576,6 +579,7 @@ function makeCore(DATA) {
       for (const mk of lensGenMarks(nf)) { out.add(mk); for (const w of (LENS_GEN_DROP[mk] || [])) out.delete(w); }
       if (out.has("g:mm-rb") && out.has("rb")) out.add("rb67");
       if (out.has("g:mm-rz") && out.has("rz")) out.add("rz67");
+      if (out.has("g:mm-m") && out.has("mamiya")) out.add("645");   // appraise._tokens と同じ（2026-12-21）
       // Ai の前の銘（Auto・NIKKOR-S・New Nikkor）に「Ai」とだけ書いてあれば Ai改
       if (out.has("ai") && !out.has("aikai") && !NIKON_AF_GEN.some((w) => out.has(w)) && !out.has("ai-s") && !out.has("nonai")
           && has(out, (t) => t === "nikon" || t === "nikkor" || t.startsWith("nikkor-"))
@@ -1039,12 +1043,16 @@ function makeCore(DATA) {
   const LINK_NCNR = /(?<![A-Za-z0-9])N\s*\/?\s*C\s*[\/・]?\s*N\s*\/?\s*R(?![A-Za-z0-9])|ノー\s*クレーム\s*・?\s*ノー\s*リターン|ノークレーム|ノーリターン/gi;   // NC NR・N/C N/R（appraise.LINK_NCNR_RE と同じ）
   const LINK_DATE = /\.?(?<![A-Za-z])(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.\d{2,4}/gi;
   const LINK_MOUNT_JA = /(?<![A-Za-z])(?:[EF]\s*マウント|E[\s-]?mount)(?![A-Za-z])/gi;
-  const LINK_ACC_CODE = /(?<![A-Za-z0-9\-])(?:VG|BG|MB|EW|ET|ES|HB|ALC|NP|LP|EN|BLN|DMW)-[A-Za-z0-9]+(?![A-Za-z0-9\-])/g;
+  const LINK_ACC_CODE = /(?<![A-Za-z0-9\-])(?:(?:VG|BG|MB|EW|ET|ES|HB|HN|CF|ALC|NP|LP|EN|BLN|DMW)-[A-Za-z0-9]+|(?:ISO|ASA)\d{2,4})(?![A-Za-z0-9\-])/g;
   const LINK_EOS_FOR = /(?<![A-Za-z])EOS\s*用/g, LINK_FOCAL = /\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?\s*mm/i;
   const LINK_FILTER = /(?<![\d.\-])(?:3[7-9]|[4-9]\d|10[05])\s*mm(?!\s*[-\d])/gi;
   // 括弧の中の管理番号・会社の正式名と所在地（appraise.LINK_BRACKET_CODE_RE・LINK_MAKER_WORDS_RE と同じ）
   const LINK_BRACKET_CODE = /[【\[]\s*([A-Za-z]{0,3}\d{3,}[A-Za-z0-9]*(?:[-_][A-Za-z0-9]{1,4})+|[A-Za-z]{1,3}\d{4,}[A-Za-z]{0,3})\s*[】\]]/g;
   const LINK_MAKER_WORDS = /(?<![A-Za-z])(?:ERNST|GMBH|WETZLAR|GERMANY|MADE\s+IN\s+(?:JAPAN|GERMANY)|JAPAN)(?![A-Za-z])/gi, LINK_LEITZ = /(?<![A-Za-z])LEITZ(?![A-Za-z])/gi;
+  // 管理番号（appraise.LINK_HASH_CODE_RE・LINK_TAIL_CODE_RE・LINK_LONG_CODE_RE と同じ。2026-12-22）
+  const LINK_HASH_CODE = /#\d{3,5}(?:_[0-9A-Za-z]+){1,3}|(?<![A-Za-z0-9\-])[A-Z]{2,4}\d{3,5}#\d+/g,
+    LINK_TAIL_CODE = /(?<![A-Za-z0-9\-.])(?:\d{2}[A-Z][0-9A-Z]{1,3}-\d{1,3}|\d{6}[a-z]|\d{4}[a-z]|\d{2}[a-z]{2,4}\d{2})(?:\s*【[^】]*】)?\s*$/,
+    LINK_LONG_CODE = /(?<![A-Za-z0-9\-])(?=(?:[0-9]*[A-Z]){5})(?=(?:[A-Z]*[0-9]){2})[A-Z0-9]{10,16}(?![A-Za-z0-9\-])/g;
   const LINK_SERIAL = /\d+(?:\.\d+)?\s*万\s*(?:番\s*)?台(?:代)?/g, LINK_WORD = /(?<![A-Za-z0-9\-])(?<!6 )(?:LENS|MF)(?![A-Za-z0-9\-])/gi;
   const LINK_COLOR = /(?<![A-Za-z0-9\-])(?:black|silver)(?![A-Za-z0-9\-])(?!\s*(?:paint|chrome))|(?:ブラック|シルバー)(?!\s*(?:ペイント|クローム))/gi;
   const LINK_ONE_DIGIT = /(?<![A-Za-z0-9\-])(EOS|Kiss|Mamiya|Canon|Nikon|Z|[DVC]-LUX|マミヤ|キヤノン|キャノン|ニコン)\s+([1-9])(?![A-Za-z0-9.\-\/+:×]|\s*(?:円|個|台|本|点|枚|回|年|月|日|号|番|速|段|倍|つ|コ(?!ン)|ヶ|か|セット))/gi;   // Nikon Z 5・Leica D-LUX 4 も（2026-12-03 続き）
@@ -1131,7 +1139,7 @@ function makeCore(DATA) {
     return ws.join(" ");
   }
   function linkPrep(title) {
-    let t = String(title || "").normalize("NFKC");
+    let t = String(title || "").replace(/[①-⑳]/g, " ").normalize("NFKC");   // 丸数字（appraise.link_prep と同じ。2026-12-22）
     const m = t.match(LINK_HEAD_CODE);
     if (m) {   // すぐ後ろがメーカー名で、その後ろに数字のある語がある時だけ
       const code = m[1], nxt = m[2], rest = t.slice(m[0].length);
@@ -1172,6 +1180,8 @@ function makeCore(DATA) {
     const fixed = (MQ && MQ.fixedLens && MQ.fixedLens.test(t)) || /[μµ]|ミュー/.test(t);
     if (!fixed) t = t.replace(LINK_ZOOM_LENS, " ");
     t = t.replace(LINK_SERIAL, " ").replace(LINK_WORD, " ");
+    t = t.replace(LINK_HASH_CODE, " ").replace(LINK_TAIL_CODE, " ");
+    t = t.replace(LINK_LONG_CODE, (all) => KNOWN_MODELS.has(all.toLowerCase()) ? all : " ");
     if (LINK_CANON_P.test(t) && LINK_CANON_P_BLACK.test(t)) t = t.replace(new RegExp(LINK_CANON_P_BLACK.source, "gi"), " ") + " Repainted";   // Canon P の黒は後塗りの型（appraise.link_prep）
     if (!fixed) t = t.replace(LINK_COLOR, " ");   // レンズ一体のコンパクトの色は型違いの語なので今のまま
     return t;
@@ -1232,7 +1242,9 @@ function makeCore(DATA) {
     if (diff.length === 1 && diff[0] === "af" && afOnlyBody(qt, rt)) return false;   // AF のボディしか無い Nikon の型（F100・F5・F4. appraise.af_only_body。2026-12-16）
     return true;
   }
-  const AF_ONLY_BODIES = new Set(C.afOnlyBodies || []), REC_DESC = new Set(C.recDescWords || []);
+  const AF_ONLY_BODIES = new Set(C.afOnlyBodies || []), REC_DESC = new Set(C.recDescWords || []), REC_LENS_DESC = new Set(C.recLensDescWords || []), REC_FOR_RE = new RegExp(C.recFor || "(?!)", "i");
+  // 横棒でつないだ語の部分（appraise.hyphen_parts。数字の入る語は分けない。2026-12-21）
+  const hyphenParts = (ts) => { const out = []; for (const t of ts) { const zm = /^([a-h])\.(zuiko)$|^auto-([a-z]{1,2})$/.exec(t); if (zm) { out.push(...zm.slice(1).filter(Boolean)); continue; } if (t.includes("-") && !t.includes(":") && !/\d/.test(t)) for (const x of t.split("-")) if (x.length >= 3) out.push(x); } return out; };
   function afOnlyBody(qt, rt) {   // 両方が Nikon のボディで、同じ「AF のボディしか無い型」の語を持つか（appraise.af_only_body）
     if (lensy(qt) || lensy(rt) || !qt.has("nikon") || !rt.has("nikon")) return false;
     const a = [...qt].filter((t) => AF_ONLY_BODIES.has(t)).sort().join("|"), b = [...rt].filter((t) => AF_ONLY_BODIES.has(t)).sort().join("|");
@@ -1424,7 +1436,9 @@ function makeCore(DATA) {
       let cs = null;
       if (qmm !== lensy(rt)) {   // 本体の出品の判の「35mm」・レンズ一体のコンパクトの記録の焦点距離（appraise.match_sales。2026-12-20）
         const rd = [...rt].filter((t) => /\d/.test(t));
+        const cz = !lensy(rt) && COMPACT_Q_RE.test(r.title || "") ? [...qt].filter((t) => { const m = /^\d+(?:\.\d+)?-(\d+)mm$/.exec(t); return m && rt.has(m[1]) && qt.has(m[1]); }) : [];
         if (qmm && bare35(qt) && rd.length && rd.every((t) => qt.has(t))) { qt = new Set(qt); qt.delete("35mm"); qmm = lensy(qt); }
+        else if (cz.length) { qt = minusSet(qt, new Set(cz)); qmm = lensy(qt); }   // コンパクトの出品のズーム（appraise.compact_zoom_q。2026-12-21）
         else { cs = compactLensSpec(qt, r, rt); if (cs.size) rt = minusSet(rt, cs); }
       }
       if (qmm !== lensy(rt)) {
@@ -1471,11 +1485,12 @@ function makeCore(DATA) {
       const lmq = leicaMountOf(qt), lmr = leicaMountOf(rt);
       const lm1 = !!lmr && (!lmq || lmq === lmr);   // Leica のマウントは記録にだけ書いてあれば・同じマウントなら数えない（appraise.match_sales と同じ。2026-12-09・12-16）
       const m42 = rt.has("m42") && pentaxMount(qt).includes("M42");   // Takumar は M42（2026-12-16）
+      const m645 = rt.has("m645") && qt.has("645") && lensy(rt);   // 記録の「for M645」（appraise.match_sales。2026-12-21）
       const isSoft = bodyTypeConflict(qt, rt) === "soft", m3 = mount3OneSided(qt, rt);
       const vsoft = isSoft ? softVarTokens(qt, rt) : new Set();   // 片方にだけある版の語（ISO400・前期。2026-12-20）
       const cz = qt.has("contax") && rt.has("contax"), nk = qt.has("nikon") && rt.has("nikon") && lensy(rt);   // Contax の Carl Zeiss・Nikon の Nikkor（2026-12-20）
       const lz = qt.has("leica") && rt.has("leica");   // Leica の Leitz（2026-12-21）
-      const skip = (t) => WEAK_TOKENS.has(t) || (isSoft && SOFT_TOKENS.has(t)) || (m3 && MOUNT3_SKIP.has(t)) || (lm1 && !!(MOUNTS.leica || {})[t]) || (m42 && t === "m42")
+      const skip = (t) => WEAK_TOKENS.has(t) || (isSoft && SOFT_TOKENS.has(t)) || (m3 && MOUNT3_SKIP.has(t)) || (lm1 && !!(MOUNTS.leica || {})[t]) || (m42 && t === "m42") || (m645 && t === "m645")
         || vsoft.has(t) || (cz && (t === "carl" || t === "zeiss")) || (nk && t === "nikkor") || (lz && t === "leitz");
       const digits = new Set([...rt].filter((t) => /\d/.test(t) && !skip(t)));
       if (!sub(digits, qt)) continue;
@@ -1488,9 +1503,12 @@ function makeCore(DATA) {
       let score = inter(counted, qt) / counted.size;
       if (score < 0.6 && (!isSoft || vsoft.size)) {
         // 記録の説明の語（Film Camera・Point & Shoot）を除いた残りの語が出品に全部ある時だけ当てる（appraise.REC_DESC_WORDS。2026-12-16）
-        const rest = [...counted].filter((t) => !REC_DESC.has(t) && !COLORS.has(t));   // 色は bandFilter が見る（2026-12-20）
+        const bothLens = lensy(rt) && lensy(qt);   // レンズどうしは MF・Wide・hood なども説明の語（appraise.REC_LENS_DESC_WORDS。2026-12-21）
+        if (bothLens && r.forw === undefined) { const fm = REC_FOR_RE.exec(r.title || ""); r.forw = fm ? new Set([...tokensOf(fm[1]), "for"]) : new Set(); }   // 記録の「for M645 645 Pro TL」（appraise.REC_FOR_RE。2026-12-21）
+        const rest = [...counted].filter((t) => !REC_DESC.has(t) && !COLORS.has(t) && !(bothLens && (REC_LENS_DESC.has(t) || r.forw.has(t))));   // 色は bandFilter が見る（2026-12-20）
+        const qRest = bothLens ? new Set([...qt, ...hyphenParts(qt)]) : qt;   // 「Super-TAKUMAR」と「Super Takumar」（appraise.hyphen_parts。2026-12-21）
         if (r.tlens === undefined) { const tt = tokensOf(r.title || ""); r.tlens = lensy(minusSet(tt, filmMm(r.title || ""))); }   // 検索語で切れたレンズの組（appraise.rec_title_lens_gap）
-        if (rest.length && rest.length !== counted.size && rest.every((t) => qt.has(t)) && !(r.tlens && !lensy(rt) && !(cs && cs.size)) && (lensy(rt) || !LENS_WORD_RE.test(query))) score = 0.6;   // レンズの語もある出品（組かもしれない）にはボディの記録を使わない
+        if (rest.length && rest.length !== counted.size && rest.every((t) => qRest.has(t)) && !(r.tlens && !lensy(rt) && !(cs && cs.size)) && (lensy(rt) || !LENS_WORD_RE.test(query))) score = 0.6;   // レンズの語もある出品（組かもしれない）にはボディの記録を使わない
       }
       if (score >= 0.6) (isSoft ? soft : scored).push([score, r]);
     }
@@ -1906,7 +1924,7 @@ function makeCore(DATA) {
   // 区切りの無い中判のボディ＋レンズの組（appraise.mf_set_title と同じ。式は consts.mfBody）
   const MF_BODY_RE = new RegExp(C.mfBody || "(?!)", "i");
   function mfSetTitle(title) {
-    const t = normTitle(title || "");
+    const t = normTitle(title || "").replace(new RegExp(C.mfFor || "(?!)", "i"), " ");   // 「Lens for M645 645 Pro TL」の for から後ろ（appraise.mf_set_title。2026-12-21）
     return MF_BODY_RE.test(t) && lensMmSpans(t).length > 0;
   }
   function isSetTitle(title) {
