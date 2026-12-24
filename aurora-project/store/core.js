@@ -734,6 +734,17 @@ function makeCore(DATA) {
     const name = c.replace(/(^|\/)([a-z])/g, (m, a, b) => a + b.toUpperCase());
     return `<div class="s typemark"><span class="x" title="出品の色と違う色の記録だけで上限額を出しています。写真で色を確かめてください">${esc(COLOR_NOTE)}<br>・${esc(name + TYPE_REF_TAIL)}</span></div>`;
   }
+  // 根拠の売れた記録が少ない印（appraise.few_note と同じ。2026-12-24 サトシ: 表示だけ。判定・上限額・並び・件数の数え方は変えない）
+  function fewNote(refs, tent) {
+    if (recEvidence(refs, tent) !== 0) return "";
+    const n = refs.filter((r) => !isMemo(r) && r.tier <= 2).length;
+    return n >= 1 && n <= 2 ? "根拠" + n + "件" : "";
+  }
+  function fewMark(i) {
+    if (!(i.mark === "◎" || i.mark === "○")) return "";
+    const t = fewNote(i.refs, i.recTent || i.macTent || i.tent || i.typeOnly);
+    return t ? `<div class="s fewmark"><span class="x" title="上限額の根拠の売れた記録が${t.slice(2)}だけです。sold で相場を確かめてから入札してください">${esc(t)}</span></div>` : "";
+  }
   // 1つの商品名に、頭の英字だけが違う型番が2つある（appraise.twin_models と同じ。「FinePix W800EXR … Z800EXR」）
   function twinModels(title, toks) {
     if (isSetTitle(title) || /セット|まとめ|\d\s*(?:台|点|個)|[+＋\/／、,&＆]|用/.test(title)) return false;
