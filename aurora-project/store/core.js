@@ -728,6 +728,18 @@ function makeCore(DATA) {
     if (rc.some((c) => !c.size || [...c].some((x) => q.has(x)))) return "";
     return [...new Set(rc.flatMap((c) => [...c]))].sort().join("/");
   }
+  // ジャンク・動作未確認の出品に動作品の記録だけを当てた行（appraise.junk_off と同じ。2026-12-25 オーロラ・入札の関所: 印と「確認不要」から外すだけ）
+  const JUNK_UNSURE_RE = new RegExp(C.junkUnsure || "(?!)", "i"), JUNK_NOTE = C.junkNote || "";
+  const UNTESTED_WORD_RE = /^(?:動作未確認|動作確認(?:が|は)?(?:でき|出来)て(?:いません|いない|おりません))$/;   // appraise.UNTESTED_RE
+  function junkOff(title, refs, hits, untested) {   // hits は説明文の語（state.desc）. untested は Mac の印（appraise の説明文の動作未確認）
+    if (!refs || !refs.length || isMemo(refs[0])) return false;
+    if (!(untested || JUNK_UNSURE_RE.test(String(title || "").normalize("NFKC")) || (hits || []).some((h) => UNTESTED_WORD_RE.test(h.word)))) return false;
+    return !refs.some((r) => REC_DEFECT_RE.test(normTitle(`${r.title || ""} ${r.source || ""}`)));
+  }
+  function junkMark(i, hits) {
+    if (!junkOff(i.title, i.refs, hits, i.untested)) return "";
+    return `<div class="s typemark"><span class="x" title="ジャンク・動作未確認の出品に、動作品の記録だけで上限額を出しています。写真と説明で動作を確かめてください">${esc(JUNK_NOTE)}</span></div>`;
+  }
   function colorMark(i) {
     const c = colorOff(i.title, i.refs);
     if (!c) return "";
