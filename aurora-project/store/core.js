@@ -1078,6 +1078,7 @@ function makeCore(DATA) {
   }
   // Sold・Now のリンクの検索語だけの下ごしらえ（appraise.link_prep・link_query と同じ。2026-12-03。照合に使う titleToQuery は変えない）:
   // 頭の管理番号（g268）・万台・LENS・MF・色の語を外し、数字1文字の型（EOS 7）を補う
+  const LINK_HEAD_CODE_JA = [1, 2].map((k) => new RegExp(String.raw`^\s*([A-Za-z]{1,2}\d{2,5})\s+(?:[^\sA-Za-z0-9]+\s+){${k}}(\S+)`));
   const LINK_HEAD_CODE = /^\s*([A-Za-z]{1,2}\d{2,5})\s+(\S+)/, LINK_HEAD_BODY = /^(?:D\d{2,4}|F\d{2,3}|[EKX]\d{2,3}|[AS]\d{3,4}|[MZ]\d{2}|N(?:50|55|60|65|70|75|80|90|2000|4004|6006|8008))$/;
   // 2026-12-04 その日の予約リストの残り（appraise.LINK_HEAD_SYMNUM_RE ほかと同じ。リンクだけ）
   const LINK_HEAD_SYMNUM = /^\s*[◆◇■□●○※]\s*\d{2,5}(?=[\s【★☆])/, LINK_HEAD_HYPHEN = /^\s*[A-Za-z]{1,2}\d{2,5}-\d{1,3}(?=[\s★☆【])/;
@@ -1184,7 +1185,12 @@ function makeCore(DATA) {
   }
   function linkPrep(title) {
     let t = String(title || "").replace(/[①-⑳]/g, " ").normalize("NFKC");   // 丸数字（appraise.link_prep と同じ。2026-12-22）
-    const m = t.match(LINK_HEAD_CODE);
+    let m = t.match(LINK_HEAD_CODE);
+    const brandTok = (w) => !!C.brandsEn[w.toLowerCase().replace(/^[.\-]+|[.\-]+$/g, "")] || C.brandsJa.some(([ja]) => w.startsWith(ja));
+    for (const re of LINK_HEAD_CODE_JA) {   // 番号とメーカー名の間に日本語だけの語（appraise.LINK_HEAD_CODE_JA_RES と同じ。2026-12-26）
+      if (!m || brandTok(m[2])) break;
+      m = t.match(re) || m;
+    }
     if (m) {   // すぐ後ろがメーカー名で、その後ろに数字のある語がある時だけ
       const code = m[1], nxt = m[2], rest = t.slice(m[0].length);
       const isBrand = !!C.brandsEn[nxt.toLowerCase().replace(/^[.\-]+|[.\-]+$/g, "")] || C.brandsJa.some(([ja]) => nxt.startsWith(ja));
@@ -1422,6 +1428,29 @@ function makeCore(DATA) {
     return none;
   }
 
+  // レンズ一体のカメラ（Autocord・Konica III・Pen W）のボディの記録と、焦点距離・F値を書いた本体の出品（appraise.fixed_lens_body_spec。2026-12-26）
+  const FIXED_LENS_EXTRA_RE = new RegExp("^(?:" + (G.fixedLensExtra || "(?!)") + ")$");
+  const FOR_WORD_RE = new RegExp(G.forWord || "(?!)", "i");
+  function fixedLensBodySpec(query, qt, rt) {
+    const none = new Set();
+    if (!lensy(qt) || lensy(rt) || !(G.fixedLensBodies || []).some((ws) => ws.every((w) => rt.has(w) && qt.has(w)))) return none;
+    if (ACCESSORY_RE.test(query || "") || ACCESSORY_Q_RE.test(query || "") || FOR_WORD_RE.test(normTitle(query || ""))) return none;
+    const core = [...rt].filter((t) => !BRAND_SET.has(t) && !COLORS.has(t) && !REC_DESC.has(t));
+    const extra = [...qt].filter((t) => !rt.has(t));
+    if (!core.length || !core.every((t) => qt.has(t)) || !extra.every((t) => FIXED_LENS_EXTRA_RE.test(t))) return none;
+    return new Set(extra.filter((t) => /^(?:[\d.\-]+mm|f\d[\d.\-]*|\d{1,2}(?:\.\d+)?cm)$/.test(t)));
+  }
+  // 型に数字の無いボディ（Nikon F）の記録と、判の「35mm」だけがレンズの語の本体の出品（appraise.bare_body_35mm。2026-12-26）
+  const BODY_WORD_RE = new RegExp(G.bodyWord || "(?!)", "i");
+  function bareBody35(query, qt, rt, bare35, recTitle) {
+    if (!(lensy(qt) && bare35(qt)) || lensy(rt) || [...rt].some((t) => /\d/.test(t))) return false;
+    const t = normTitle(query || "");
+    if (!(BODY_WORD_RE.test(t) || CAMERA_WORD_RE.test(t)) || LENS_WORD_RE.test(t) || ACCESSORY_RE.test(t) || FOR_WORD_RE.test(t)) return false;
+    if (COMPACT_Q_RE.test(t) || COMPACT_Q_RE.test(recTitle || "")) return false;   // レンズ一体のコンパクト（μ・Tiara）は今までどおり
+    const core = [...rt].filter((w) => !BRAND_SET.has(w) && !COLORS.has(w) && !REC_DESC.has(w));
+    return core.length > 0 && core.every((w) => qt.has(w));
+  }
+
   // ボディの型の語が違う（appraise.set_body_model_conflict・SET_BODY_MODELS。2026-12-21 「Nikon FA + New Nikkor 50mm」に「Nikon SP + 50mm 1.4」）
   const EXTRA_FLASH_RE = new RegExp(G.extraFlash || "(?!)", "i"), BODY_CTX_RE = new RegExp(G.bodyCtx || "(?!)", "i");
   function setBodyModelConflict(qt, rt, qBodyCtx, rBodyCtx) {
@@ -1482,6 +1511,8 @@ function makeCore(DATA) {
         const rd = [...rt].filter((t) => /\d/.test(t));
         const cz = !lensy(rt) && COMPACT_Q_RE.test(r.title || "") ? [...qt].filter((t) => { const m = /^\d+(?:\.\d+)?-(\d+)mm$/.exec(t); return m && rt.has(m[1]) && qt.has(m[1]); }) : [];
         if (qmm && bare35(qt) && rd.length && rd.every((t) => qt.has(t))) { qt = new Set(qt); qt.delete("35mm"); qmm = lensy(qt); }
+        else if (bareBody35(query, qt, rt, bare35, r.title)) { qt = new Set(qt); qt.delete("35mm"); qmm = lensy(qt); }   // 型に数字の無いボディの判の「35mm」（2026-12-26）
+        else if (fixedLensBodySpec(query, qt, rt).size) { qt = minusSet(qt, fixedLensBodySpec(query, qt, rt)); qmm = lensy(qt); }   // レンズ一体のカメラの焦点距離・F値（2026-12-26）
         else if (cz.length) { qt = minusSet(qt, new Set(cz)); qmm = lensy(qt); }   // コンパクトの出品のズーム（appraise.compact_zoom_q。2026-12-21）
         else { cs = compactLensSpec(qt, r, rt); if (cs.size) rt = minusSet(rt, cs); }
       }
