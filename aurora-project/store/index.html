@@ -61,6 +61,7 @@ details{margin-top:10px}summary{font-weight:700;font-size:13px;color:var(--ok);c
 .ref{font-size:12px;padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:8px}.ref span:first-child{flex:1}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border:1px solid #c3d2dd;background:#fff;color:#284c62;border-radius:99px;padding:8px 12px;font-size:14px;font-weight:700}
+.bidlowtab{display:flex;gap:8px;margin:8px 0}.bidlowtab .chip{min-height:44px;flex:1}.bidlowtab .chip[aria-pressed="true"]{background:#284c62;color:#fff;border-color:#284c62}
 #bidChips{flex-wrap:nowrap}.chip[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
 .chip[aria-pressed=true] .s{color:#d6eaf5}
 .shelf{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.shelf:last-child{border:0}
@@ -1729,6 +1730,11 @@ const LS_BIDUNT = "storeBidUntestedOpen";
 // 低単価（$120未満）の枠を開いているか（初めは閉じる。2026-12-07 オーナー「鑑定画面は120ドル未満の低単価も、カテゴリを分けて提示して。
 // ただし、120ドル以上で50件以上は遵守」。パソコンの「低単価（$120未満）」と同じ言葉・同じ場所＝根拠の組の後・動作未確認の前。見出しの件数は $120 以上だけ）
 const LS_BIDLOW = "storeBidLowOpen";
+// ［低単価］のタブ（2026-12-28 オーナー「低単価のタブを作って、押したら $120 以下のみが表示される」. パソコンの鑑定画面の［低単価］と同じ）:
+// 押すと eBay相場（送料別）が境目未満の候補だけ（MF・Film・AF・Digital の小見出し → 上限額の高い順）・［$120 以上］で今までどおり. 判定・上限額は同じ
+const LS_BIDLOWTAB = "storeBidLowTab";
+const BID_LOW_SUBS = [["mf", "MF"], ["film", "Film"], ["af", "AF"], ["digital", "Digital"], ["other", "その他（付属品など）"]];
+const bidCatOf = (i) => { try { return (core && core.recCat) ? core.recCat(i.title || "") : []; } catch (e) { return []; } };
 const lowMinUsd = () => Number((DATA && DATA.cfg && DATA.cfg.recLowUsd) ?? 120) || 0;
 const bidLow = (i) => lowMinUsd() > 0 && i && i.usd != null && i.usd - ((DATA && DATA.cfg && DATA.cfg.deductionUsd) || 0) < lowMinUsd();      // 「評価やや低い・取引多い」の枠を開いているか（初めは開く）
 // 組の名前はパソコンの REC_EV_LABEL と同じ。別の型の記録だけを当てた行（Mac の typeOnly）は、パソコンと同じく3つ目の組（2026-12-04）。
@@ -1929,32 +1935,40 @@ function renderBids() {
     + (instOpen ? frameSame("inst", instLeads, true) : "") : "";
   // おすすめの入札（パソコンの details.rec と同じ見出し）。中は根拠の組ごとに区切りの1行（パソコンと同じ言葉「◯ 件 ― 上限額の高い順」）、
   // その下に評価やや低い・外した候補（パソコンも同じ枠の中の一番下）
-  const unt = list.filter((i) => i.untested), main = list.filter((i) => !i.untested && !bidLow(i));   // 動作未確認（素人の出品）は別の枠（2026-12-07）。並びは同じ
+  const lowTab = !!lsGet(LS_BIDLOWTAB, false), side = (i) => (lowTab ? bidLow(i) : !bidLow(i));   // 低単価のタブ＝境目未満だけ／ほか＝境目以上だけ（どの枠も）
+  const unt = list.filter((i) => i.untested && side(i)), main = list.filter((i) => !i.untested && !bidLow(i));   // 動作未確認（素人の出品）は別の枠（2026-12-07）。並びは同じ
   const low = list.filter((i) => !i.untested && bidLow(i)), hiN = list.filter((i) => !bidLow(i)).length;   // 低単価（$120未満）も別の枠（2026-12-07）
-  const groups = !main.length ? (low.length || unt.length ? "" : `<div class="empty">今の時点で入札できるおすすめはありません（終わった出品は外しています）</div>`) : !list.length ? `<div class="empty">今の時点で入札できるおすすめはありません（終わった出品は外しています）</div>`
+  const lowTabRows = () => { const taken = new Set();
+    return BID_LOW_SUBS.map(([k, n]) => { const rows = low.filter((i) => !taken.has(i.id) && (k === "other" || bidCatOf(i).includes(k))).sort((a, b) => (bidMax(b) || 0) - (bidMax(a) || 0));
+      rows.forEach((i) => taken.add(i.id));
+      return rows.length ? `<div class="grp lowsub" data-k="${k}"><b class="grpfold">${n} ${rows.length}件 ― 上限額の高い順</b></div>` + frame("lowk" + k, rows) : ""; }).join("")
+      || `<div class="empty">低単価（$${lowMinUsd()}未満）のおすすめはありません</div>`; };
+  const groups = lowTab ? lowTabRows() : !main.length ? (low.length || unt.length ? "" : `<div class="empty">今の時点で入札できるおすすめはありません（終わった出品は外しています）</div>`) : !list.length ? `<div class="empty">今の時点で入札できるおすすめはありません（終わった出品は外しています）</div>`
     : (() => {   // 組を押すとたたむ・［次の組へ ↓］で次の組の頭へ（2026-12-03 オーナー「売れた記録あり、などのカテゴリも折り畳めるように。単価が低くなったら、相場メモだけなど次のカテゴリに簡単にいけるように」。パソコンと同じ）
         const shut = lsGet(LS_BIDGRP, {}), evs = [0, 1, 2].filter((ev) => main.some((i) => evGroup(i) === ev));
         return evs.map((ev, n) => { const rows = main.filter((i) => evGroup(i) === ev), leads = sameLeads(rows), closed = !!shut["ev" + ev], nx = evs[n + 1];
           return `<div class="grp" data-grp="${ev}" id="grp-ev${ev}"><button class="grpfold" type="button" data-grpfold="ev${ev}" aria-expanded="${!closed}">${closed ? "▸" : "▾"} ${EV_NAMES[ev]} ${leads.length}件 ― 上限額の高い順</button>`
             + (nx === undefined ? "" : `<button class="grpnext" type="button" data-grpnext="ev${nx}">次の組へ ↓</button>`) + `</div>` + (closed ? "" : frameSame("ev" + ev, leads)); }).join(""); })();
-  const downFold = down.length ? `<button class="seenfold downfold" type="button" data-downfold="1" aria-expanded="${downOpen}">外した候補 ${down.length}件 ― 判定・上限額はそのまま<span>${downOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
-    + (downOpen ? frame("down", down.slice().sort(bidOrder)) : "") : "";
+  const downS = down.filter(side), midsS = mids.filter(side);
+  const downFold = downS.length ? `<button class="seenfold downfold" type="button" data-downfold="1" aria-expanded="${downOpen}">外した候補 ${downS.length}件 ― 判定・上限額はそのまま<span>${downOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
+    + (downOpen ? frame("down", downS.slice().sort(bidOrder)) : "") : "";
   const lowOpen = lsGet(LS_BIDLOW, false);
-  const lowFold = low.length ? `<button class="seenfold untfold lowfold" type="button" data-lowfold="1" aria-expanded="${lowOpen}">低単価（$${lowMinUsd()}未満） ${low.length}件 ― 根拠の組 → 上限額の高い順<span>${lowOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
+  const lowFold = "" && low.length ?   // 前のたたんだ枠（2026-12-07）は［低単価］のタブに移した `<button class="seenfold untfold lowfold" type="button" data-lowfold="1" aria-expanded="${lowOpen}">低単価（$${lowMinUsd()}未満） ${low.length}件 ― 根拠の組 → 上限額の高い順<span>${lowOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
     + (lowOpen ? [0, 1, 2].filter((ev) => low.some((i) => evGroup(i) === ev)).map((ev) => { const rows = low.filter((i) => evGroup(i) === ev);
       return `<div class="grp lowsub"><b class="grpfold">${EV_NAMES[ev]} ${rows.length}件 ― 上限額の高い順</b></div>` + frame("low" + ev, rows); }).join("") : "") : "";
   const untOpen = lsGet(LS_BIDUNT, false);
   const untFold = unt.length ? `<button class="seenfold untfold" type="button" data-untfold="1" aria-expanded="${untOpen}">動作未確認（素人の出品） ${unt.length}件 ― 上限額の高い順<span>${untOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
     + (untOpen ? frame("unt", unt) : "") : "";
   const midOpen = lsGet(LS_BIDMID, true);
-  const midFold = mids.length ? `<button class="seenfold midfold" type="button" data-midfold="1" aria-expanded="${midOpen}">評価やや低い・取引多い ${mids.length}件<span>${midOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
-    + (midOpen ? frame("mid", mids) : "") : "";
+  const midFold = midsS.length ? `<button class="seenfold midfold" type="button" data-midfold="1" aria-expanded="${midOpen}">評価やや低い・取引多い ${midsS.length}件<span>${midOpen ? "たたむ ▴" : "開く ▾"}</span></button>`
+    + (midOpen ? frame("mid", midsS) : "") : "";
   const bt = String(B.built || "").match(/^(\d{4}-\d\d-\d\d) 0?(\d+:\d\d)/), td = new Date(now);
   const ymd = `${td.getFullYear()}-${String(td.getMonth() + 1).padStart(2, "0")}-${String(td.getDate()).padStart(2, "0")}`;
   const built = !bt ? "" : bt[1] === ymd ? `今朝 ${bt[2]} 時点の候補` : `${+bt[1].slice(5, 7)}/${+bt[1].slice(8)} ${bt[2]} 時点の候補`;
   const nRes = list.filter((i) => i._tag).length, recOpen = lsGet(LS_BIDREC, true);
   const recHead = `<button class="seenfold recfold" type="button" data-recfold="1" aria-expanded="${recOpen}"><b>おすすめの入札 ${hiN}件${nRes ? `（うち予約 ${nRes}件）` : ""}</b>${built ? `<small>${esc(built)}</small>` : ""}<span>${recOpen ? "たたむ ▴" : "開く ▾"}</span></button>`;
-  const body = recHead + (recOpen ? groups + lowFold + untFold + midFold + downFold : "");
+  const lowChips = `<div class="chips bidlowtab" role="group" aria-label="値段の帯"><button class="chip" type="button" data-lowtab="0" aria-pressed="${!lowTab}">$${lowMinUsd()} 以上 ${hiN}</button><button class="chip" type="button" data-lowtab="1" aria-pressed="${lowTab}">低単価 ${low.length}</button></div>`;
+  const body = recHead + (recOpen ? lowChips + groups + lowFold + untFold + midFold + downFold : "");
   $("bidList").innerHTML = doneFold + instFold + rsvFold(now) + body;   // 入札済み（予約済み）→ 即決 → サトシの予約 → おすすめの入札（パソコンと同じ並び）
   // 組の区切りは、その組を見ている間は上の帯のすぐ下に貼り付ける（2026-12-03 サトシ。上から入札していき、上限額が下がったら［次の組へ ↓］）
   const hdr = document.querySelector("header"); if (hdr) document.documentElement.style.setProperty("--hdr", hdr.offsetHeight + "px");
@@ -2155,6 +2169,7 @@ $("bidList").onclick = (e) => {
   if (e.target.closest("[data-recfold]")) { lsSet(LS_BIDREC, !lsGet(LS_BIDREC, true)); renderBids(); return; }
   if (e.target.closest("[data-instfold]")) { lsSet(LS_BIDINST, !lsGet(LS_BIDINST, true)); renderBids(); return; }
   if (e.target.closest("[data-untfold]")) { lsSet(LS_BIDUNT, !lsGet(LS_BIDUNT, false)); renderBids(); return; }
+  const lt = e.target.closest("[data-lowtab]"); if (lt) { lsSet(LS_BIDLOWTAB, lt.dataset.lowtab === "1"); renderBids(); return; }
   if (e.target.closest("[data-lowfold]")) { lsSet(LS_BIDLOW, !lsGet(LS_BIDLOW, false)); renderBids(); return; }
   if (e.target.closest("[data-midfold]")) { lsSet(LS_BIDMID, !lsGet(LS_BIDMID, true)); renderBids(); return; }
   const gf = e.target.closest("[data-grpfold]");

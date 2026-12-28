@@ -2121,6 +2121,6 @@ function makeCore(DATA) {
     return `審査し直し（${Number(m[1])}/${Number(m[2])} の審査は今の出品より前）`;
   }
 
-  return { stripSearchNoise, titleToQuery, tokensOf, detectFlags, matchRefs, matchKantei, calculate, judge, modelKey, ebay, median, roundDown, matchPreferMemo, isMemo, conditionOf, conditionAdjusted, conditionNote, setPartTitles, setValue, KIT_RE, sweetSpot, siblingExcludes, bodyQuery, modelQuery, cleanQuery, ebaySearchQuery, queryForTitle, relistWhen, relistRec, relistBack };
+  return { stripSearchNoise, titleToQuery, tokensOf, detectFlags, matchRefs, matchKantei, calculate, judge, modelKey, ebay, median, roundDown, matchPreferMemo, isMemo, conditionOf, conditionAdjusted, conditionNote, setPartTitles, setValue, KIT_RE, sweetSpot, siblingExcludes, bodyQuery, modelQuery, cleanQuery, ebaySearchQuery, queryForTitle, relistWhen, relistRec, relistBack, recCat };
 }
 if (typeof module !== "undefined" && module.exports) module.exports = { makeCore };
