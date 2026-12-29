@@ -1307,9 +1307,13 @@ function makeCore(DATA) {
   // 横棒でつないだ語の部分（appraise.hyphen_parts。数字の入る語は分けない。2026-12-21）
   // Pentax 67 判のレンズの記録の「For 67 6x7 67II」（appraise.pentax67_same。2026-12-29 サトシ: MF名指しの Pentax 120mm 3.5）
   const PENTAX67 = new Set(["67", "6x7", "67ii"]);
+  const p67Tail = new Map();   // 記録の題 → 焦点距離より後ろの語（記録ごとに分け直さない。2026-12-30 照合が約15倍遅くなっていた）
   const pentax67Same = (qt, rt, title) => {
-    const mm = /\d\s*mm/i.exec(title || ""), tail = mm ? tokensOf(title.slice(mm.index + mm[0].length)) : new Set();   // 焦点距離より後ろの判の語だけ（appraise と同じ）
-    if ([...tail].filter((t) => PENTAX67.has(t)).length < 2 || ![...qt].some((t) => PENTAX67.has(t)) || !rt.has("pentax") || !qt.has("pentax") || !lensy(rt) || !lensy(qt)) return rt;
+    if (![...qt].some((t) => PENTAX67.has(t)) || !rt.has("pentax") || !qt.has("pentax")) return rt;   // 軽い条件を先に
+    const key = title || "";
+    if (!p67Tail.has(key)) { const mm = /\d\s*mm/i.exec(key); p67Tail.set(key, mm ? tokensOf(key.slice(mm.index + mm[0].length)) : new Set()); }
+    const tail = p67Tail.get(key);   // 焦点距離より後ろの判の語だけ（appraise と同じ）
+    if ([...tail].filter((t) => PENTAX67.has(t)).length < 2 || !lensy(rt) || !lensy(qt)) return rt;
     return new Set([...[...rt].filter((t) => !PENTAX67.has(t)), ...[...qt].filter((t) => PENTAX67.has(t))]);
   };
   // 出品「Tele-Apotessar」と記録「Tele ApoTessar」（appraise.hyphen_same。2026-12-29 サトシ: MF名指しの Hasselblad 500mm 8）
