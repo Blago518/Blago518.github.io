@@ -1796,7 +1796,7 @@ function bidCard(i, B, done, now, tag, inst) {
     i.mid && !downOf(i) ? `<span class="tag tent">${esc(i.mid)}</span>` : "",
     // 入札の打ち手（2026-12-01）: 競り合い少・同梱・書けば売れる難は緑、1円スタートは注意の印、状態の記載なしは黄（Mac の bid_marks と同じ言葉）
     // 薄利の型は黄（注意の向き）。言葉はパソコンと同じ（露出計不良は狙い目・書けば売れる難・薄利の型。2026-12-02）
-    ...(i.marks || []).map((m) => `<span class="tag${/^1円/.test(m) ? " caut" : /記載なし|^薄利|^型が/.test(m) ? " tent" : " ok"}">${/^1円/.test(m) ? "⚠ " : ""}${esc(m)}</span>`)].join("")
+    ...(i.marks || []).map((m) => `<span class="tag${/^1円|^赤字になりやすい|^売れるまで長い|^損切りした型/.test(m) ? " caut" : /記載なし|^薄利|^型が/.test(m) ? " tent" : " ok"}">${/^1円/.test(m) ? "⚠ " : ""}${esc(m)}</span>`)].join("")
     + (zwhy ? `<div class="s pickwhy">${esc(zwhy)}</div>` : "");
   // 印と言葉を同じ向きに（2026-11-22 オーキド: NO の横に「まで入札」を書かない）。Mac の候補も出し直した額も同じ形
   const mx = r ? r.maxBid : i.maxBid, pf = r ? r.profit : i.profit, no = !(mx > 0) || (i.price && i.price > mx);

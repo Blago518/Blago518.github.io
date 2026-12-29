@@ -545,6 +545,7 @@ function makeCore(DATA) {
     let q = titleToQuery(s, 20, true).normalize("NFKC").toLowerCase();
     q = q.replace(/(?<![a-z\d.])(\d+(?:\.\d+)?)\s*mm(?![a-z])/g, "$1mm").replace(/\bf\s*\/\s*(\d)/g, "f$1").replace(/[()\[\]+&]/g, " ");
     q = q.replace(/\bcolor\s+heliar\b/g, "color-heliar");   // 書き方の揺れ（appraise._tokens。2026-12-27）
+    q = q.replace(/\b(\d{2,3})vf\b/g, "$1 vf");   // 同（2026-12-29 μ II「170 VF」）
     const out = new Set();
     for (let t of q.split(/[\s/,]+/)) {
       t = t.replace(/^[.\-]+|[.\-]+$/g, "");
@@ -1304,6 +1305,21 @@ function makeCore(DATA) {
   }
   const AF_ONLY_BODIES = new Set(C.afOnlyBodies || []), REC_DESC = new Set(C.recDescWords || []), REC_LENS_DESC = new Set(C.recLensDescWords || []), REC_SLR_DESC = new Set(C.recSlrDescWords || []), REC_FOR_RE = new RegExp(C.recFor || "(?!)", "i");
   // 横棒でつないだ語の部分（appraise.hyphen_parts。数字の入る語は分けない。2026-12-21）
+  // Pentax 67 判のレンズの記録の「For 67 6x7 67II」（appraise.pentax67_same。2026-12-29 サトシ: MF名指しの Pentax 120mm 3.5）
+  const PENTAX67 = new Set(["67", "6x7", "67ii"]);
+  const pentax67Same = (qt, rt, title) => {
+    const mm = /\d\s*mm/i.exec(title || ""), tail = mm ? tokensOf(title.slice(mm.index + mm[0].length)) : new Set();   // 焦点距離より後ろの判の語だけ（appraise と同じ）
+    if ([...tail].filter((t) => PENTAX67.has(t)).length < 2 || ![...qt].some((t) => PENTAX67.has(t)) || !rt.has("pentax") || !qt.has("pentax") || !lensy(rt) || !lensy(qt)) return rt;
+    return new Set([...[...rt].filter((t) => !PENTAX67.has(t)), ...[...qt].filter((t) => PENTAX67.has(t))]);
+  };
+  // 出品「Tele-Apotessar」と記録「Tele ApoTessar」（appraise.hyphen_same。2026-12-29 サトシ: MF名指しの Hasselblad 500mm 8）
+  const hyphenSame = (qt, rt) => {
+    const ok = (t, other) => { const ps = t.split("-").filter(Boolean); return ps.length >= 2 && ps.every((x) => !/\d/.test(x) && x.length >= 3 && other.has(x)) ? ps : null; };
+    const add = [];
+    for (const t of qt) if (t.includes("-") && !rt.has(t)) { const ps = ok(t, rt); if (ps) add.push(...ps); }
+    for (const t of rt) if (t.includes("-") && !qt.has(t)) { if (ok(t, qt)) add.push(t); }
+    return add.length ? new Set([...qt, ...add]) : qt;
+  };
   const hyphenParts = (ts) => { const out = []; for (const t of ts) { const zm = /^([a-h])\.(zuiko)$|^auto-([a-z]{1,2})$/.exec(t); if (zm) { out.push(...zm.slice(1).filter(Boolean)); continue; } if (t.includes("-") && !t.includes(":") && !/\d/.test(t)) for (const x of t.split("-")) if (x.length >= 3) out.push(x); } return out; };
   function afOnlyBody(qt, rt) {   // 両方が Nikon のボディで、同じ「AF のボディしか無い型」の語を持つか（appraise.af_only_body）
     if (lensy(qt) || lensy(rt) || !qt.has("nikon") || !rt.has("nikon")) return false;
@@ -1504,6 +1520,7 @@ function makeCore(DATA) {
     const bare35 = (ts) => ts.has("35mm") && ![...ts].some((t) => t !== "35mm" && (t.endsWith("mm") || /^(?:\d{1,2}(?:\.\d+)?cm|f\d(?:\.\d+)?)$/.test(t)));
     for (const r of refs) {
       let qt = qt0, qmm = qmm0, rt = r.tset || (r.tset = new Set(r.tokens));
+      rt = pentax67Same(qt, rt, r.title); qt = hyphenSame(qt, rt);   // Pentax 67 判の語・「Tele-Apotessar」と「Tele ApoTessar」（appraise.pentax67_same・hyphen_same。2026-12-29）
       if (q35 && bare35(rt)) { if (qmm0) qt = new Set([...qt0, "35mm"]); else { rt = new Set(rt); rt.delete("35mm"); } }
       if ([...qt].some((t) => THIRD.has(t) && !rt.has(t) && (qmm || !(C.thirdLensOnly || []).includes(t)))) continue;  // 12/3 に足した会社はレンズの出品の時だけ
       if ([...rt].some((t) => THIRD.has(t) && !qt.has(t))) continue;  // 逆向き（記録が社外レンズで、出品にその会社名が無い）
