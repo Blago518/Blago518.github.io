@@ -1598,8 +1598,9 @@ function makeCore(DATA) {
       const vsoft = isSoft ? softVarTokens(qt, rt) : new Set();   // 片方にだけある版の語（ISO400・前期。2026-12-20）
       const cz = qt.has("contax") && rt.has("contax"), nk = qt.has("nikon") && rt.has("nikon") && lensy(rt);   // Contax の Carl Zeiss・Nikon の Nikkor（2026-12-20）
       const lz = qt.has("leica") && rt.has("leica");   // Leica の Leitz（2026-12-21）
+      const h66 = qt.has("hasselblad") && rt.has("hasselblad") && !formatOf(qt).length;   // Hasselblad の「6x6」は判の説明（appraise.match_sales。2026-12-30）
       const skip = (t) => WEAK_TOKENS.has(t) || (isSoft && SOFT_TOKENS.has(t)) || (m3 && MOUNT3_SKIP.has(t)) || (lm1 && !!(MOUNTS.leica || {})[t]) || (m42 && t === "m42") || (m645 && t === "m645")
-        || vsoft.has(t) || (cz && (t === "carl" || t === "zeiss")) || (nk && t === "nikkor") || (lz && t === "leitz");
+        || vsoft.has(t) || (cz && (t === "carl" || t === "zeiss")) || (nk && t === "nikkor") || (lz && t === "leitz") || (h66 && t === "6x6");
       const digits = new Set([...rt].filter((t) => /\d/.test(t) && !skip(t)));
       if (!sub(digits, qt)) continue;
       if (!digits.size) {
@@ -1643,6 +1644,9 @@ function makeCore(DATA) {
       const rt = new Set(r.tokens);
       if ([...qt].some((x) => THIRD.has(x) && !rt.has(x))) continue;
       if (qt.has("nonai") && (rt.has("ai") || rt.has("ai-s"))) continue;
+      // 付属品の出品に本体の表の行を当てない（appraise.match_kantei と同じ. 2026-12-30）
+      if (ACCESSORY_RE.test(r.title || "") && !ACCESSORY_RE.test(title)) continue;
+      if (ACCESSORY_Q_RE.test(r.title || "") !== ACCESSORY_Q_RE.test(title)) continue;
       if (qmm !== lensy(rt)) continue;
       if (linesConflict(qt, rt)) continue;  // appraise.match_kantei と同じ
       const model = [...rt].filter((x) => /\d/.test(x) && !x.endsWith("mm") && !x.startsWith("f"));
