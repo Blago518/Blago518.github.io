@@ -1306,14 +1306,16 @@ const LENS_LINE_WORDS = new Set(["af", "af-d", "af-s", "ai", "ai-s", "batis", "b
 const SERIES_BODY_WORDS = new Set(["contax", "electro", "gr", "hexar", "klasse", "mju", "natura", "pen", "trip", "tvs", "xa"]);
 const KIT_WORDS_RE = /\bbody\b|ボディ|\bw\/|\bwith\b|\+|\bkit\b|(?<!フード)(?<!フード )(?<!キャップ)(?<!キャップ )(?<!ケース)(?<!ケース )(?<!箱)(?<!箱 )(?<!説明書)(?<!説明書 )(?<!取説)(?<!取説 )(?<!ストラップ)(?<!ストラップ )(?<!フィルター)(?<!フィルター )(?<!バッグ)(?<!バッグ )(?<!保証書)(?<!保証書 )(?<!ポーチ)(?<!ポーチ )(?<!付属品)(?<!付属品 )(?<!三脚座)(?<!三脚座 )付き?|セット|レンズキット/i;
 const FIXED_BODY_RE = /rolleiflex|rolleicord|\bhexar\b|\bT[234]\b|\bTVS\b|\bGR1\w*|\bX100\w*|\bTC-1\b|\b\d\dTi\b|klasse|natura|\btrip\s*35|\bmju|tiara|cardia|espio|\bXA\d?\b|\bGA645|\bGW690|\bGSW690|\bGF670|\bbessa|Mamiya\s*[67]\b|minox|Contax\s*(?:G[12]|RTS|aria|139|167|RX|ST|AX|S2)\b|Leica\s*M\d{1,2}\b|Minolta\s*CL\b|Leica\s*(?:III?\w*|II)\b|Hasselblad\s*\d{3}\s?(?!mm)[A-Z]{1,3}\b|\bQL17\b|Electro\s*35|\bSQ-?A\w*\b|\bETR\w*\b|\bC[23]\d0\b|\bM645\b|\b1000S\b|\bCLE\b|\bDf\b|Makina|Pentax\s*67\s*II|Pentax\s*6x7\b|\bRB67\s*Pro|\bRZ67\s*Pro/i;
+const BODY_NAME_RE = /(?:nikon|ニコン)\s*F\s*(?:photomic|フォトミック|eye\s*level|アイレベル)|\bFTN\b|nikk?ormat|nikomat|ニコマート|(?<!for\s)(?:spotmatic|スポットマチック)(?!\s*用)|(?:minolta|ミノルタ)\s*X[DEGK]\b|contessa|コンテッサ/i;
+const FOR_RE = /\bfor\b|(?<!使)用/i;
 const LENS_FAMILY_RE = /nikkor|zuiko|takumar|rokkor|sekor|elmar|elmarit|summicron|summilux|summaron|noctilux|planar|sonnar|distagon|tessar|biogon|hexanon|zenzanon|xenar|xenotar|symmar|angulon|serenar|nokton|ultron|heliar|skopar|jupiter|helios|industar|biotar|flektogon|pancolar|tamron|sigma|tokina|samyang|rokinon|vivitar|soligor|yongnuo|laowa|7artisans|ttartisan|canon\s+lens/i;
 const LENS_MAKER_RE = /^\s*(tamron|sigma|tokina|samyang|rokinon|vivitar|soligor|yongnuo|laowa|7artisans|ttartisan|voigtl\w*|zeiss|carl\s+zeiss|schneider|rodenstock|kenko)\b/i;
 const BODY_SKIP_RE = /^(sel\d+\w*|af(-[spid])?|ef(-s|-m)?|rf|fe|xf|dx|fx|g|ed|vr|ii|iii|iv|if|l39|m39|m42|ltm|c\/y|cy|rb67|rz67|sl66|6x[4-9]|645|67)$/;
 function bodyBeforeMm(label) {
   const t0 = String(label || "").normalize("NFKC");
   if (KIT_WORDS_RE.test(t0)) return true;
-  const hasFor = /\bfor\b|用/i.test(t0);
-  if (FIXED_BODY_RE.test(t0) && !hasFor) return true;
+  const hasFor = FOR_RE.test(t0);
+  if ((FIXED_BODY_RE.test(t0) || BODY_NAME_RE.test(t0)) && !hasFor) return true;   // 数字の無いボディの名前（build_store.BODY_NAME_RE）
   const toks = t0.split(/\s+/).slice(1);
   if (!hasFor && !LENS_MAKER_RE.test(t0)) {
     for (const t of toks) {

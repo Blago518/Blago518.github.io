@@ -74,6 +74,15 @@ function makeCore(DATA) {
   const formatOf = (ts) => [...new Set([...ts].filter((t) => FORMATS[t]).map((t) => FORMATS[t]))].sort().join(",");
   const mountOf = (ts) => { const out = new Set(); for (const [b, w] of Object.entries(MOUNTS)) if (b !== "leica" && (ts.has(b) || (b === "fujifilm" && ts.has("fuji")))) for (const t of ts) if (w[t]) out.add(w[t]); return [...out].sort().join(","); };
   // Leica の R・M・L39（2026-11-26）: 両方に書いてあって違うときだけ当てない（appraise.leica_mount_of と同じ）
+  // Zeiss のマウント（appraise.zeiss_mount_of と同じ。2026-12-31）: 両方に書いてあって違う時だけ当てない
+  const ZEISS_MOUNTS = C.zeissMounts || {};
+  const zeissMountOf = (ts) => [...new Set([...ts].filter((t) => ZEISS_MOUNTS[t]).map((t) => ZEISS_MOUNTS[t]))].sort().join(",");
+  // 数字の無いボディの名前の出品と、レンズだけの記録（appraise.body_lens_conflict と同じ。2026-12-31 Nikon F フォトミック FTN に「Nikon 5cm F2」）
+  const BODY_NAME_TOKENS = new Set(C.bodyNameTokens || []), BODY_NAME_PAIRS = C.bodyNamePairs || {};
+  const bodyNameOf = (ts) => [...ts].some((t) => BODY_NAME_TOKENS.has(t)) || Object.entries(BODY_NAME_PAIRS).some(([b, w]) => ts.has(b) && w.some((x) => ts.has(x)));
+  const lensOnly = (ts) => [...ts].some((t) => t.endsWith("mm") || /^\d{1,2}(?:\.\d+)?cm$/.test(t))
+    && ![...ts].some((t) => /[a-z]/.test(t) && /\d/.test(t) && !/^(?:\d+(?:\.\d+)?(?:mm|cm|ｍｍ)|f\d.*|\d+(?:-\d+)?mm|\d+x)$/.test(t) && !t.startsWith("g:")) && !bodyNameOf(ts);
+  const bodyLensConflict = (qt, rt) => (bodyNameOf(qt) && lensOnly(rt)) || (bodyNameOf(rt) && lensOnly(qt));
   const leicaMountOf = (ts) => { if (!ts.has("leica") && !ts.has("leitz")) return ""; const w = MOUNTS.leica || {}; return [...new Set([...ts].filter((t) => w[t]).map((t) => w[t]))].sort().join(","); };
   const ACCESSORY_RE = new RegExp(C.accessoryRe, "i"), ACCESSORY_Q_RE = new RegExp(C.accessoryQRe || "(?!)", "i");
   const FLAG_RES = C.flagRules.map(([name, pat]) => [name, new RegExp(pat, "i")]);
@@ -751,6 +760,26 @@ function makeCore(DATA) {
     if (!junkOff(i.title, i.refs, hits, i.untested)) return "";
     return `<div class="s typemark"><span class="x" title="ジャンク・動作未確認の出品に、動作品の記録だけで上限額を出しています。写真と説明で動作を確かめてください">${esc(JUNK_NOTE)}</span></div>`;
   }
+  // 状態の帯の差（appraise.band_gap と同じ。2026-12-30 サトシ・ゼニガメ）: 根拠に MINT 以上の記録があり、出品の題か説明文に「ジャンク・現状・良品・並品・使用感・動作未確認」.
+  // 印だけ。判定・上限額・並び・「確認不要」の枠は変えない
+  const BAND_GAP_RE = new RegExp(C.bandGap || "(?!)"), BAND_GAP_MIN = C.bandGapMinRank || 9, BAND_GAP_NOTE = C.bandGapNote || "帯の差";
+  function bandGap(title, refs, hits, untested) {
+    if (!refs || !refs.length) return "";
+    const m = String(title || "").normalize("NFKC").match(BAND_GAP_RE);
+    const word = m ? m[0] : (untested || (hits || []).some((h) => UNTESTED_WORD_RE.test(h.word))) ? "動作未確認（説明文）" : "";
+    if (!word) return "";
+    let top = null;
+    for (const r of refs) {
+      const c = conditionOf(r), k = (C.condRank || {})[c];
+      if (k != null && k >= BAND_GAP_MIN && (!top || k > top[0])) top = [k, c];
+    }
+    return top ? `${BAND_GAP_NOTE}: 根拠 ${top[1]}・出品「${word}」` : "";
+  }
+  function bandGapMark(i, hits) {
+    const b = bandGap(i.title, i.refs, hits, i.untested);
+    if (!b) return "";
+    return `<div class="s typemark"><span class="x" title="根拠の記録（MINT 以上）と出品の状態の書き方が違います。写真と説明で状態を確かめてください（判定・上限額は変えていません）">${esc(b)}</span></div>`;
+  }
   function colorMark(i) {
     const c = colorOff(i.title, i.refs);
     if (!c) return "";
@@ -939,15 +968,15 @@ function makeCore(DATA) {
   }
   // eBay の検索語は機種の語だけ（build_store.model_query と同じ。決まりの正規表現は C.modelQuery で Python から渡す）
   const MQ = C.modelQuery ? {
-    lensLike: new RegExp(C.modelQuery.lensLike, "i"), kit: new RegExp(C.modelQuery.kitWords, "i"), fixed: new RegExp(C.modelQuery.fixedBody, "i"), fixedLens: C.modelQuery.fixedLens ? new RegExp(C.modelQuery.fixedLens, "i") : null,
+    lensLike: new RegExp(C.modelQuery.lensLike, "i"), kit: new RegExp(C.modelQuery.kitWords, "i"), fixed: new RegExp(C.modelQuery.fixedBody, "i"), bodyName: new RegExp(C.modelQuery.bodyName || "(?!)", "i"), forWord: new RegExp(C.modelQuery.forWord || "\\bfor\\b|用", "i"), fixedLens: C.modelQuery.fixedLens ? new RegExp(C.modelQuery.fixedLens, "i") : null,
     family: new RegExp(C.modelQuery.lensFamily, "i"), maker: new RegExp("^(?:" + C.modelQuery.lensMaker + ")", "i"), skip: new RegExp("^(?:" + C.modelQuery.bodySkip + ")$"),
     seriesBody: new Set(C.modelQuery.seriesBody), line: new Set(C.modelQuery.lensLine), series: new RegExp("^(?:" + C.modelQuery.series + ")$", "i"),
     gen: new RegExp("^(?:" + C.modelQuery.gen + ")$", "i"), keep: new RegExp("^(?:" + C.modelQuery.lensKeep + ")$") } : null;
   function bodyBeforeMmQ(title) {
     const t0 = String(title || "").normalize("NFKC");
     if (MQ.kit.test(t0)) return true;
-    const hasFor = /\bfor\b|用/i.test(t0);
-    if (MQ.fixed.test(t0) && !hasFor) return true;
+    const hasFor = MQ.forWord.test(t0);   // build_store.FOR_RE（使用感の「用」は数えない）
+    if ((MQ.fixed.test(t0) || MQ.bodyName.test(t0)) && !hasFor) return true;   // 数字の無いボディの名前（build_store.BODY_NAME_RE。2026-12-31 Nikon F フォトミック FTN）
     const toks = titleToQuery(title, 20).split(" ").filter(Boolean);
     if (!hasFor && !MQ.maker.test(t0)) {
       for (const t of toks.slice(1)) {
@@ -1585,6 +1614,8 @@ function makeCore(DATA) {
       let mqs = mountOf(qt), mrs = mountOf(rt);   // 「NIKKOR-N.C Auto」は F マウント（appraise.nikon_auto_f。2026-12-27）
       if (!mqs && mrs === "F" && nikonAutoF(qt)) mqs = mrs; else if (!mrs && mqs === "F" && nikonAutoF(rt)) mrs = mqs;
       if (qmm && ((third ? differ(mlist(qt), mlist(rt)) : mqs !== mrs) || (leicaMountOf(qt) && leicaMountOf(rt) && leicaMountOf(qt) !== leicaMountOf(rt)))) continue;
+      { const zq = zeissMountOf(qt), zr = zeissMountOf(rt); if (zq && zr && zq !== zr) continue; }   // Zeiss の ZF.2 と C/Y（appraise.zeiss_mount_of。2026-12-31）
+      if (bodyLensConflict(qt, rt)) continue;   // appraise.body_lens_conflict（2026-12-31）
       if (qmm && formatOf(qt) !== formatOf(rt)) continue;  // 110・645・67 判のレンズと 35mm 判のレンズは別物（appraise.format_of）
       if (variantsConflict(qt, rt)) continue;
       // 実績側の英字の語（メーカー・レンズ銘など）が1つも無ければ別物（YASHICA 35mm 2.8 に ALPA 35mm 2.8 が当たっていた）
