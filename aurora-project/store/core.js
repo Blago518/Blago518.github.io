@@ -748,6 +748,18 @@ function makeCore(DATA) {
     if (q.has("black") && rc.some((c) => c.size)) return all();   // 黒の出品に黒の記録が無く、黒でない色の記録がある（色なしの記録があっても）
     return "";
   }
+  // 色の書いていない出品に、色の分かれる型の色つきの記録だけ（appraise.color_unstated と同じ。2026-12-31 受け皿・オーロラ: 印と「確認不要」から外すだけ）
+  const COLOR_SPLIT_RE = new RegExp(C.colorSplit || "(?!)", "i"), COLOR_SPLIT_NOT_RE = new RegExp(C.colorSplitNot || "(?!)", "i"), COLOR_UNSTATED_NOTE = C.colorUnstatedNote || "";
+  function colorUnstated(title, refs) {
+    if (!refs || !refs.length || isMemo(refs[0]) || titleColors(title).size) return "";
+    const rc = [];
+    for (const r of refs) {
+      const c = titleColors(`${r.title || ""} ${r.source || ""}`), n = String(r.title || "").normalize("NFKC");
+      if (!c.size || !COLOR_SPLIT_RE.test(n) || COLOR_SPLIT_NOT_RE.test(n)) return "";
+      rc.push(c);
+    }
+    return [...new Set(rc.flatMap((c) => [...c]))].sort().join("/");
+  }
   // ジャンク・動作未確認の出品に動作品の記録だけを当てた行（appraise.junk_off と同じ。2026-12-25 オーロラ・入札の関所: 印と「確認不要」から外すだけ）
   const JUNK_UNSURE_RE = new RegExp(C.junkUnsure || "(?!)", "i"), JUNK_NOTE = C.junkNote || "";
   const UNTESTED_WORD_RE = /^(?:動作未確認|動作確認(?:が|は)?(?:でき|出来)て(?:いません|いない|おりません))$/;   // appraise.UNTESTED_RE
@@ -782,7 +794,12 @@ function makeCore(DATA) {
   }
   function colorMark(i) {
     const c = colorOff(i.title, i.refs);
-    if (!c) return "";
+    if (!c) {
+      const u = colorUnstated(i.title, i.refs);
+      if (!u) return "";
+      const un = u.replace(/(^|\/)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+      return `<div class="s typemark"><span class="x" title="出品の題に色が無く、色の分かれる型の色つきの記録だけで上限額を出しています。写真で色を確かめてください">${esc(COLOR_UNSTATED_NOTE)}<br>・${esc(un + TYPE_REF_TAIL)}</span></div>`;
+    }
     const name = c.replace(/(^|\/)([a-z])/g, (m, a, b) => a + b.toUpperCase());
     return `<div class="s typemark"><span class="x" title="出品の色と違う色の記録だけで上限額を出しています。写真で色を確かめてください">${esc(COLOR_NOTE)}<br>・${esc(name + TYPE_REF_TAIL)}</span></div>`;
   }
