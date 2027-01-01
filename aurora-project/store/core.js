@@ -1580,6 +1580,7 @@ function makeCore(DATA) {
       if (rb.length === 1 && rb[0] === "leica" && qt.has("leitz") && !qt.has("minolta") && !rt.has("minolta")) rb = [];
       if (rb.length && !rb.some((t) => qt.has(t))) continue;
       if (zmContaxConflict(qt0, rt)) continue;   // 2026-12-21
+      if (qt0.has("g:nk-ltm") && !rt.has("nikon") && !rt.has("nikkor")) continue;   // Nikon の L39 用レンズに Nikon の名の無い記録（appraise.nikon_ltm_conflict。2027-01-01）
       if (EXTRA_FLASH_RE.test(r.title || "") && !EXTRA_FLASH_RE.test(query)) continue;   // 記録にだけストロボ（appraise.EXTRA_FLASH_RE。2026-12-21）
       if (r.bodyCtx === undefined) r.bodyCtx = BODY_CTX_RE.test(r.title || "") || !lensy(new Set(r.tokens || []));
       if (setBodyModelConflict(qt0, rt, qBodyCtx, r.bodyCtx)) continue;   // ボディの型の語が違う（2026-12-21）
