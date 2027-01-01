@@ -414,6 +414,7 @@ function makeCore(DATA) {
       if (a.length && b.length) {
         if (!a.some((w) => b.includes(w))) return "hard";
       } else if ((a.length || b.length) && g.one) {
+        if (g.one === "recsoft") { if (b.length) out = "soft"; continue; }   // appraise.lens_gen_conflict（2027-01-01 Pentax）
         if (g.one === "rec" && (g.alias || []).some((w) => qt.has(w))) continue;   // 出品に同じ意味の語（Zuiko の MC＝後期. appraise.lens_gen_conflict. 2026-12-19b）
         if (g.one === "hard" || (g.one === "rec" && b.length)) return "hard";
         out = "soft";
